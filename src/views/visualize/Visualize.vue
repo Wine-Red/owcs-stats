@@ -203,7 +203,8 @@
               </header>
               <template v-if="currentTab === 'overview'">
                 <div class="overview-section">
-                  <TournamentBoard :season-id="filterForm.seasonId" @show-matches="switchHomeTab('recent')" />
+                  <TournamentBoard :season-id="filterForm.seasonId" :season-date-range="seasonVisualConfig.dateRange"
+                    @show-matches="switchHomeTab('recent')" />
                   <footer class="tournament-source">
                     <span>数据来源</span>
                     <span class="tournament-source-name">Liquipedia</span>

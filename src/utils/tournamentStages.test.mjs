@@ -201,6 +201,28 @@ test('source Format dates bind to China subphases and World Cup groups, includin
   }
 });
 
+test('an undated single-stage event uses its configured season dates', () => {
+  const seasonDates = '2026.12.02 - 2026.12.06';
+  const snapshot = { page: 'World Finals/2026', blocks: [{ type: 'bracket', sourceTitle: 'Results' }],
+    rules: [{ level: 0, original: 'Double elimination bracket' }] };
+  const [stage] = groupTournamentStages(snapshot, seasonDates);
+  assert.equal(formatStageDateRange(stage.dateRange), '12.02 — 12.06');
+  assert.equal(stage.dateRange.source, 'season');
+  assert.equal(groupTournamentStages(snapshot, '2026.12.06 - 2026.12.02')[0].dateRange, null);
+
+  const playoffs = { page: snapshot.page, blocks: [{ type: 'bracket', sourceTitle: 'Playoffs' }] };
+  const datesFor = (...headers) => groupTournamentStages({ ...playoffs,
+    rules: headers.map(original => ({ level: 0, original }))
+  }, seasonDates).map(stage => formatStageDateRange(stage.dateRange));
+  assert.deepEqual(datesFor('Playoffs'), ['12.02 — 12.06']);
+  assert.deepEqual(datesFor('Playoffs: December 3rd - 5th'), ['12.03 — 12.05']);
+  assert.deepEqual(datesFor('Playoffs: February 30th'), ['日期待定']);
+  assert.deepEqual(datesFor('Playoffs: December 3rd', 'Playoffs: December 5th'), ['日期待定']);
+  assert.deepEqual(datesFor('Group Stage', 'Playoffs'), ['日期待定']);
+  const multi = { ...playoffs, blocks: [...playoffs.blocks, { type: 'standings', sourceTitle: 'Group Stage' }] };
+  assert.deepEqual(groupTournamentStages(multi, seasonDates).map(stage => stage.dateRange), [null, null]);
+});
+
 test('stage dates handle a single day, repeated months, cross-month and cross-year ranges as calendar dates', () => {
   const cases = [
     ['June 5th - June 28th', 2026, '2026-06-05', '2026-06-28'],

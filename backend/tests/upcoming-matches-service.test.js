@@ -36,6 +36,28 @@ test('red links identify BF and SEJ by the wiki title in their edit URL', () => 
   assert.deepEqual(match.team2, { name: 'BF', wikiName: 'Black Flag' });
 });
 
+test('World Finals ticker cards keep one display name per opponent and the tournament link', () => {
+  const html = `
+    <div class="match-ticker-card" data-match-timestamp="1796270400">
+      <div class="match-ticker-card&#95;&#95;opponent">
+        <span class="name team-name-dynamic"><a href="/overwatch/Dallas_Fuel">
+          <div class="team-shortname">DAL</div><div class="team-bracketname">Dallas Fuel</div><div class="team-name">Dallas Fuel</div>
+        </a></span>
+      </div>
+      <div class="match-ticker-card&#95;&#95;opponent">
+        <span class="name team-name-dynamic"><div class="team-shortname">TBD</div><div class="team-name">TBD</div></span>
+      </div>
+      <div class="match-ticker-card-tournament-name"><a href="/overwatch/Overwatch_Champions_Series/2026/World_Finals#Results">OWCS World Finals</a></div>
+    </div>`;
+  assert.deepEqual(extractUpcomingMatchesFromMatchesPage(html), [{
+    tournamentName: 'OWCS World Finals',
+    timestamp: 1796270400000,
+    link: 'https://liquipedia.net/overwatch/Overwatch_Champions_Series/2026/World_Finals#Results',
+    team1: { name: 'DAL', wikiName: 'Dallas Fuel' },
+    team2: { name: 'TBD', wikiName: '' }
+  }]);
+});
+
 test('article links take precedence over tooltips and preserve parentheses and encoded names', () => {
   const [match] = extractUpcomingMatchesFromMatchesPage(fixture(
     '<a href="https://liquipedia.net/overwatch/Team_(Academy)#Roster" title="Outdated tooltip">TA</a>',

@@ -1,3 +1,5 @@
+import { parseSeasonDateRange } from '../../backend/shared/seasonStatus.mjs';
+
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const monthPattern = months.map(month => `${month.slice(0, 3)}(?:${month.slice(3)})?\\.?`).join('|');
 const englishRange = new RegExp(`^(${monthPattern})\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?(?:\\s*(?:-|to)\\s*(?:(${monthPattern})\\s+)?(\\d{1,2})(?:,?\\s+(\\d{4}))?)?$`, 'i');
@@ -43,7 +45,13 @@ export function parseStageDateRange(original, eventYear) {
   return { startDate, endDate, source: 'format', sourceText: value };
 }
 
-export function stageDateRange(rules, eventYear) {
+const dateMention = new RegExp(`\\b(?:${monthPattern}|\\d{4})\\b|\\d[./-]\\d`, 'i');
+
+export function stageDateRange(rules, eventYear, singleStageRange) {
+  if (singleStageRange && !rules.some(rule => dateMention.test(rule.original))) {
+    const range = parseSeasonDateRange(singleStageRange);
+    return range ? { startDate: range.start, endDate: range.end, source: 'season', sourceText: singleStageRange } : null;
+  }
   const ranges = rules.map(rule => parseStageDateRange(rule.original, eventYear));
   if (!ranges.length || ranges.some(range => !range)) return null;
   const [first] = ranges;

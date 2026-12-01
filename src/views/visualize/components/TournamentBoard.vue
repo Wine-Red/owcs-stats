@@ -107,7 +107,10 @@ import { attachTournamentNavigation, collectTournamentPreviews } from '@/utils/t
 import { useStore } from 'vuex';
 import TournamentMatchCard from './TournamentMatchCard.vue';
 import DetailSectionTabs from './DetailSectionTabs.vue';
-const props = defineProps({ seasonId: { type: [String, Number], required: true } });
+const props = defineProps({
+  seasonId: { type: [String, Number], required: true },
+  seasonDateRange: { type: String, default: '' }
+});
 const emit = defineEmits(['show-matches']);
 const data = shallowRef(null), loading = ref(false), error = ref('');
 const route = useRoute(), router = useRouter();
@@ -119,7 +122,7 @@ const navigableData = computed(() => attachTournamentNavigation(data.value, {
   seasonId: props.seasonId, now: currentTime.value,
   tournament: store.state.seasons?.find(season => String(season.id) === String(props.seasonId))?.name || ''
 }));
-const stages = computed(() => groupTournamentStages(navigableData.value)
+const stages = computed(() => groupTournamentStages(navigableData.value, props.seasonDateRange)
   .map(stage => ({ ...stage, blocks: tournamentStageDisplayBlocks(stage, navigableData.value) }))
   .filter(stage => stage.blocks.length));
 const activeStage = computed(() => selectTournamentStage(stages.value,

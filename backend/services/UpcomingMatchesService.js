@@ -28,29 +28,30 @@ const fetchLiquipediaUpcomingHtml = async () => {
   return result.html;
 };
 
+const readTickerTeam = opponent => {
+  const label = opponent.find('.name').first();
+  const name = label.find('.team-shortname').first().text() || label.find('.team-name').first().text() || label.text();
+  return { name: normalizeWhitespace(name) || 'TBD', wikiName: extractWikiName(label.find('a').first()) };
+};
+
 const extractUpcomingMatchesFromMatchesPage = pageHtml => {
   const $ = cheerio.load(pageHtml);
   const upcomingMatches = [];
 
-  $('.match-info').each((_, element) => {
+  $('.match-ticker-card, .match-info').each((_, element) => {
     const matchNode = $(element);
-    const tournamentLinkEl = matchNode.find('.match-info-tournament-name a').first();
+    const tournamentLinkEl = matchNode.find('.match-ticker-card-tournament-name a, .match-info-tournament-name a').first();
     const tournamentHref = tournamentLinkEl.attr('href') || '';
-    const timestampText = matchNode.find('.timer-object').first().attr('data-timestamp');
+    const timestampText = matchNode.attr('data-match-timestamp') || matchNode.find('.timer-object').first().attr('data-timestamp');
     const timestampRaw = timestampText?.trim() ? Number(timestampText) : NaN;
+    const opponents = matchNode.find('.match-ticker-card__opponent, .match-info-header-opponent-left, .match-info-header-opponent');
 
     upcomingMatches.push({
       tournamentName: normalizeWhitespace(tournamentLinkEl.text()),
       timestamp: Number.isFinite(timestampRaw) && timestampRaw > 0 ? timestampRaw * 1000 : null,
       link: tournamentHref ? `${LIQUIPEDIA_SITE_BASE}${tournamentHref}` : '',
-      team1: {
-        name: normalizeWhitespace(matchNode.find('.match-info-header-opponent-left .name').first().text()) || 'TBD',
-        wikiName: extractWikiName(matchNode.find('.match-info-header-opponent-left .name a').first())
-      },
-      team2: {
-        name: normalizeWhitespace(matchNode.find('.match-info-header-opponent').last().find('.name').first().text()) || 'TBD',
-        wikiName: extractWikiName(matchNode.find('.match-info-header-opponent').last().find('.name a').first())
-      }
+      team1: readTickerTeam(opponents.eq(0)),
+      team2: readTickerTeam(opponents.eq(1))
     });
   });
 

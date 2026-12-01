@@ -3,14 +3,13 @@ import { stageDateRange, tournamentYear } from './tournamentStageDates.mjs';
 import { stageName, stageTitles, declaredStages, classifyTournamentBlocks } from '../../backend/services/tournamentSemantics.mjs';
 import { attachStageResults } from './tournamentResults.mjs';
 
-export function groupTournamentStages(snapshot) {
+export function groupTournamentStages(snapshot, seasonDateRange) {
   if (!snapshot) return [];
   const classified = classifyTournamentBlocks(snapshot);
   const declared = declaredStages(snapshot);
   const groups = new Map();
   for (const { block, stageId } of classified) {
-    if (!groups.has(stageId)) groups.set(stageId, { id: stageId, title: stageTitles[stageId], blocks: [],
-      dateRange: stageDateRange((snapshot.rules || []).filter(rule => rule.level === 0 && stageName(rule.original) === stageId), tournamentYear(snapshot)) });
+    if (!groups.has(stageId)) groups.set(stageId, { id: stageId, title: stageTitles[stageId], blocks: [] });
     groups.get(stageId).blocks.push(block);
   }
   const splitRegular = groups.has('swiss') && groups.has('round-robin');
@@ -25,8 +24,14 @@ export function groupTournamentStages(snapshot) {
     if (/results of regular season carry over/i.test(rule.original)) stage.carryOver = 'regular-season';
     if (/^(?:Single |Double )?Round Robin(?: with \d+ groups)?\.?$/i.test(rule.original)) stage.roundRobinCycles = /^Double/i.test(rule.original) ? 2 : 1;
   }
-  for (const stage of groups.values()) if (stage.carryOver) {
-    stage.baselineTables = groups.get(stage.carryOver)?.blocks.filter(block => block.type === 'standings') || [];
+  // Include declared stages even while their brackets or results are unpublished.
+  const singleStageRange = order.length === 1 ? seasonDateRange : undefined;
+  for (const stage of groups.values()) {
+    const rules = (snapshot.rules || []).filter(rule => rule.level === 0 && stageName(rule.original) === stage.id);
+    stage.dateRange = stageDateRange(rules, tournamentYear(snapshot), singleStageRange);
+    if (stage.carryOver) {
+      stage.baselineTables = groups.get(stage.carryOver)?.blocks.filter(block => block.type === 'standings') || [];
+    }
   }
   return [...groups.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
