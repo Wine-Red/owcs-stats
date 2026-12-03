@@ -320,6 +320,10 @@ export default {
     showUpcoming: {
       type: Boolean,
       default: true
+    },
+    showScheduleAndProgress: {
+      type: Boolean,
+      default: true
     }
   },
   setup(props) {
@@ -388,7 +392,7 @@ export default {
     };
 
     const upcomingMatches = computed(() => {
-      if (!props.showUpcoming || !tournamentSources.value.length) return [];
+      if (!props.showScheduleAndProgress || !props.showUpcoming || !tournamentSources.value.length) return [];
 
       return rawUpcomingMatches.value
         .filter(match => tournamentSources.value.some(url => isLiquipediaTournamentMatch(match?.link, url)))
@@ -574,7 +578,7 @@ export default {
       upcomingUnavailable.value = false;
       hasInitializedDate.value = false;
 
-      if (!seasonId) {
+      if (!seasonId || !props.showScheduleAndProgress) {
         isUpcomingLoading.value = false;
         initializeDate({ force: true });
         return;
@@ -766,7 +770,7 @@ export default {
     onBeforeUnmount(() => { upcomingGeneration++; clearTimeout(sourceRetry); });
 
     watch(
-      () => [props.seasonId, props.liquipediaTournamentUrl, props.showUpcoming],
+      () => [props.seasonId, props.liquipediaTournamentUrl, props.showUpcoming, props.showScheduleAndProgress],
       fetchSchedule
     );
 
@@ -774,7 +778,7 @@ export default {
       if (!isUpcomingLoading.value && !hasInitializedDate.value) initializeDate({ force: true });
     });
 
-    const { entry: pollEntry, vote: submitVote } = useMatchPolls(computed(() => props.seasonId));
+    const { entry: pollEntry, vote: submitVote } = useMatchPolls(computed(() => props.showScheduleAndProgress ? props.seasonId : ''));
     const supportForMatch = match => {
       if (!pollEntry.value.enabled) return null;
       if (match.source !== 'upcoming') return null;

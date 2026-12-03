@@ -67,7 +67,7 @@
         <template #header>
           <div class="card-header">
             <span>赛季可视化配置</span>
-            <el-button type="primary" @click="saveSeasonVisualConfig" :disabled="!seasonVisualForm.seasonId">保存配置</el-button>
+            <el-button type="primary" @click="saveSeasonVisualConfig" :disabled="!seasonVisualReady">保存配置</el-button>
           </div>
         </template>
         <el-form :model="seasonVisualForm" label-width="140px">
@@ -80,6 +80,10 @@
                 :value="season.id"
               />
             </el-select>
+          </el-form-item>
+          <el-form-item label="赛程与赛事进程">
+            <el-switch v-model="seasonVisualForm.showScheduleAndProgress" aria-label="显示 Upcoming 赛程和赛事进程" :disabled="!seasonVisualReady" active-text="显示" inactive-text="隐藏" />
+            <div class="form-hint">同时控制该赛事比赛列表中的 Upcoming 赛程和“赛事进程”标签页。</div>
           </el-form-item>
           <el-form-item label="标签">
             <el-select
@@ -1463,6 +1467,7 @@ export default {
 
     const seasonVisualForm = ref({
       seasonId: '',
+      showScheduleAndProgress: true,
       tags: [],
       dateRange: '',
       liquipediaTournamentUrl: '',
@@ -1517,11 +1522,17 @@ export default {
       }
     };
 
-    const loadSeasonVisualConfig = async (seasonId) => {
-      const id = seasonId || seasonVisualForm.value.seasonId;
+    const seasonVisualReady = ref(false);
+    let seasonVisualLoad = 0;
+    const loadSeasonVisualConfig = async (id) => {
+      const load = ++seasonVisualLoad;
+      seasonVisualReady.value = false;
       if (!id) return;
       try {
-        const config = await apiService.getConfig(buildSeasonVisualKey(id));
+        const config = await apiService.getSeasonVisualConfig(id);
+        if (load !== seasonVisualLoad) return;
+        seasonVisualReady.value = true;
+        seasonVisualForm.value.showScheduleAndProgress = config?.showScheduleAndProgress !== false;
         const tags = normalizeStringArray(config?.tags);
         const dateRange = config?.dateRange || '';
         const liquipediaTournamentUrl = config?.liquipediaTournamentUrl || '';
@@ -1532,6 +1543,9 @@ export default {
         liquipediaTournamentUrlError.value = '';
         seasonVisualForm.value.mapIds = mapIds;
       } catch (error) {
+        if (load !== seasonVisualLoad) return;
+        ElMessage.error('赛季可视化配置加载失败，请重新选择赛季');
+        seasonVisualForm.value.showScheduleAndProgress = true;
         seasonVisualForm.value.tags = [];
         seasonVisualForm.value.dateRange = '';
         seasonVisualForm.value.liquipediaTournamentUrl = '';
@@ -1541,7 +1555,7 @@ export default {
     };
 
     const saveSeasonVisualConfig = async () => {
-      if (!seasonVisualForm.value.seasonId) return;
+      if (!seasonVisualForm.value.seasonId || !seasonVisualReady.value) return;
       if (!validateLiquipediaTournamentUrl()) {
         ElMessage.error('请检查 Liquipedia 赛事页面 URL');
         return;
@@ -1552,6 +1566,7 @@ export default {
         );
         seasonVisualForm.value.liquipediaTournamentUrl = liquipediaTournamentUrl;
         const value = {
+          showScheduleAndProgress: seasonVisualForm.value.showScheduleAndProgress,
           tags: normalizeStringArray(seasonVisualForm.value.tags),
           dateRange: seasonVisualForm.value.dateRange,
           liquipediaTournamentUrl,
@@ -1560,7 +1575,7 @@ export default {
         await apiService.updateConfig({
           key: buildSeasonVisualKey(seasonVisualForm.value.seasonId),
           value,
-          description: '赛季可视化配置（Liquipedia赛事页面/标签/比赛日期/地图池）'
+          description: '赛季可视化配置（赛程与赛事进程/Liquipedia赛事页面/标签/比赛日期/地图池）'
         });
         await store.dispatch('loadBaseData');
         ElMessage.success('赛季可视化配置已保存');
@@ -3438,6 +3453,7 @@ export default {
       chartConfig,
       saveChartConfig,
       seasonVisualForm,
+      seasonVisualReady,
       liquipediaTournamentUrlError,
       validateLiquipediaTournamentUrl,
       seasonVisualCopySourceId,

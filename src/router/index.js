@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router
 
 import { isDisplayPackage } from '../services/packageMode.mjs';
 import { assistantManagementEnabled } from '../services/assistantContext';
+import apiService from '../services/api';
 
 const routes = [
   {
@@ -81,6 +82,19 @@ const router = createRouter({
     if (to.path === '/visualize') return { left: 0, top: 0 }
     return savedPosition || { left: 0, top: 0 }
   }
+});
+
+router.beforeEach(async to => {
+  if (to.name !== 'UpcomingMatchDetail') return;
+  const seasonId = to.query.seasonId;
+  if (typeof seasonId !== 'string' || !/^[1-9]\d*$/.test(seasonId)) {
+    return { name: 'Visualize', query: { tab: 'recent' }, replace: true };
+  }
+  try {
+    const config = await apiService.getSeasonVisualConfig(seasonId);
+    if (config?.showScheduleAndProgress !== false) return;
+  } catch { /* Wait for a confirmed setting before opening a preview. */ }
+  return { name: 'Visualize', query: { seasonId, tab: 'recent' }, replace: true };
 });
 
 if (isDisplayPackage) {

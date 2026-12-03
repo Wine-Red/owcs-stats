@@ -177,6 +177,14 @@ const apiService = {
   // Config (New)
   getAllConfigs: () => api.get('/config'),
   getConfig: (key) => api.get(`/config/${key}`),
+  getSeasonVisualConfig: async seasonId => {
+    try {
+      return await api.get(`/config/visualize_season_${seasonId}`);
+    } catch (error) {
+      if (error.response?.status === 404) return {};
+      throw error;
+    }
+  },
   updateConfig: (data) => api.post('/config', data),
 
 };

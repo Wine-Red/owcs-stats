@@ -133,6 +133,7 @@
 
           <!-- 标签页导航 -->
           <div
+            v-if="currentTab"
             class="vis-tabs-container"
           >
             <div class="vis-tabs" role="tablist">
@@ -169,7 +170,7 @@
             </div>
           </div>
 
-          <div id="tournament-stage-tabs-host" v-show="currentTab === 'overview'" class="tournament-stage-tabs-host"></div>
+          <div v-if="chartConfig.overviewTab" id="tournament-stage-tabs-host" v-show="currentTab === 'overview'" class="tournament-stage-tabs-host"></div>
 
           <div v-if="currentTab === 'stats' && statsCategoryTabs.length" class="stats-category-host">
             <ContentChoiceGroup
@@ -184,6 +185,7 @@
 
           <Transition name="tab-fade" mode="out-in" @after-enter="handleTabAfterEnter">
             <div
+              v-if="currentTab"
               :key="currentTab"
               ref="tabContentRef"
               class="tab-content"
@@ -217,6 +219,7 @@
                   :mapGames="seasonMapGames"
                   :seasonId="filterForm.seasonId"
                   :liquipedia-tournament-url="seasonVisualConfig.liquipediaTournamentUrl"
+                  :show-schedule-and-progress="seasonVisualConfig.showScheduleAndProgress"
                   :showUpcoming="currentSeasonStatus !== 'completed'"
                 />
               </template>
@@ -263,7 +266,7 @@ import { useAssistantContext } from '@/services/assistantContext';
 import { packageAssetUrl } from '@/utils/packageAssets';
 import { ref, computed, onMounted, defineAsyncComponent, nextTick, watch } from 'vue';
 import { useStore } from 'vuex';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ArrowDown } from '@element-plus/icons-vue';
 import { trackPerformance, trackPublicEvent } from '@/utils/analytics';
 import { resolveMediaUrl } from '@/utils/media';
@@ -303,8 +306,9 @@ export default {
   setup() {
     const store = useStore();
     const route = useRoute();
+    const router = useRouter();
     
-    const currentTab = ref('overview');
+    const preferredTab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'overview');
     const activeStatsCategory = ref('player');
     const webPageHeading = computed(() => {
       if (currentTab.value === 'overview') return { title: '赛事进程', description: '查看各阶段积分排名与晋级对阵' };
@@ -321,8 +325,8 @@ export default {
     const tabContentRef = ref(null);
 
     const switchHomeTab = newTab => {
-      if (currentTab.value === newTab) return;
-      currentTab.value = newTab;
+      if (currentTab.value === newTab || !visibleHomeTabs.value.includes(newTab)) return;
+      preferredTab.value = newTab;
       trackPublicEvent('tab_change', {
         tab: newTab,
         seasonId: filterForm.value.seasonId,
@@ -378,9 +382,11 @@ export default {
       if (!seasonId) return;
       try {
         const matchesRes = await apiService.getMatches({ seasonId, pageSize: 1000 });
+        if (seasonId !== filterForm.value.seasonId) return;
         seasonMatches.value = Array.isArray(matchesRes) ? matchesRes : matchesRes.data || matchesRes.list || [];
         
         const mapGamesRes = await apiService.getMapGames({ seasonId, pageSize: 1000 });
+        if (seasonId !== filterForm.value.seasonId) return;
         seasonMapGames.value = Array.isArray(mapGamesRes) ? mapGamesRes : mapGamesRes.data || mapGamesRes.list || [];
       } catch (error) {
         analyticsLoadOutcome.value = 'partial';
@@ -392,10 +398,12 @@ export default {
       if (!seasonId) return;
       try {
         const allSeasonTeams = await apiService.getAllSeasonTeams();
+        if (seasonId !== filterForm.value.seasonId) return;
         const seasonIdNum = Number(seasonId);
         const filteredSeasonTeams = (allSeasonTeams || []).filter(st => Number(st.seasonId) === seasonIdNum);
         store.commit('setSeasonTeams', filteredSeasonTeams);
       } catch (error) {
+        if (seasonId !== filterForm.value.seasonId) return;
         analyticsLoadOutcome.value = 'partial';
         console.error('Failed to load season teams mapping', error);
         store.commit('setSeasonTeams', []);
@@ -406,17 +414,21 @@ export default {
       if (!seasonId) return;
       try {
         const mapPickRes = await apiService.getSeasonMapPickStats(seasonId);
+        if (seasonId !== filterForm.value.seasonId) return;
         seasonMapPickStats.value = Array.isArray(mapPickRes) ? mapPickRes : mapPickRes?.data || [];
         // features 独立拉取、独立容错：接口失败（如后端尚未更新）不影响地图数据展示
         try {
           const featuresRes = await apiService.getSeasonFeatures(seasonId);
+          if (seasonId !== filterForm.value.seasonId) return;
           seasonFeatures.value = featuresRes && typeof featuresRes === 'object' ? featuresRes : null;
         } catch (featuresError) {
+          if (seasonId !== filterForm.value.seasonId) return;
           analyticsLoadOutcome.value = 'partial';
           console.warn('Failed to load season features', featuresError);
           seasonFeatures.value = null;
         }
       } catch (error) {
+        if (seasonId !== filterForm.value.seasonId) return;
         analyticsLoadOutcome.value = 'partial';
         console.error('Failed to load season overview stats', error);
         seasonMapPickStats.value = [];
@@ -425,6 +437,7 @@ export default {
     };
 
     const seasonVisualConfig = ref({
+      showScheduleAndProgress: false,
       tags: [],
       dateRange: '',
       mapPool: {
@@ -446,15 +459,20 @@ export default {
     const loadSeasonVisualConfig = async (seasonId) => {
       if (!seasonId) return;
       try {
-        const config = await apiService.getConfig(`visualize_season_${seasonId}`);
+        const config = await apiService.getSeasonVisualConfig(seasonId);
+        if (seasonId !== filterForm.value.seasonId) return;
         seasonVisualConfig.value = {
+          showScheduleAndProgress: config?.showScheduleAndProgress !== false,
           tags: normalizeStringArray(config?.tags),
           dateRange: config?.dateRange || '',
           mapPool: { mapIds: normalizeIdArray(config?.mapPool?.mapIds) },
           liquipediaTournamentUrl: config?.liquipediaTournamentUrl || ''
         };
       } catch (error) {
+        if (seasonId !== filterForm.value.seasonId) return;
+        analyticsLoadOutcome.value = 'partial';
         seasonVisualConfig.value = {
+          showScheduleAndProgress: false,
           tags: [],
           dateRange: '',
           mapPool: { mapIds: [] },
@@ -480,6 +498,7 @@ export default {
         playerRadar: true,
         ...chartConfigOverrides.value
       };
+      merged.overviewTab = merged.overviewTab && seasonVisualConfig.value.showScheduleAndProgress;
       // 英雄 tab 纯数据门控：后台旧的 heroBan 人工开关已废弃（历史上仅用于隐藏空 ban 图表），
       // 有 ban 或英雄明细数据即展示，没有即隐藏。
       merged.heroBan = !!(f && (f.hasBans || f.hasHeroStats));
@@ -492,9 +511,16 @@ export default {
       chartConfig.value.statsTab && 'stats'
     ].filter(Boolean));
 
-    watch(visibleHomeTabs, tabs => {
-      if (!tabs.includes(currentTab.value)) currentTab.value = tabs[0] || 'overview';
-    }, { immediate: true });
+    const currentTab = computed(() => visibleHomeTabs.value.includes(preferredTab.value)
+      ? preferredTab.value : visibleHomeTabs.value[0] || '');
+
+    watch([isPageLoading, () => route.query], () => {
+      if (isPageLoading.value || chartConfig.value.overviewTab || route.name !== 'Visualize') return;
+      if (route.query.tab !== 'overview' && route.query.tournamentStage === undefined) return;
+      const query = { ...route.query, seasonId: filterForm.value.seasonId, tab: currentTab.value || undefined };
+      delete query.tournamentStage;
+      router.replace({ query });
+    });
 
     const statsCategoryTabs = computed(() => [
       chartConfig.value.playerStats && { value: 'player', label: '选手' },
@@ -610,6 +636,16 @@ export default {
       }
     };
 
+    const loadSelectedSeason = async seasonId => {
+      await Promise.all([
+        loadSeasonData(seasonId),
+        loadSeasonTeamsMapping(seasonId),
+        loadSeasonVisualConfig(seasonId),
+        loadSeasonOverviewStats(seasonId)
+      ]);
+      return seasonId === filterForm.value.seasonId;
+    };
+
     const handleSeasonChange = async () => {
       analyticsLoadOutcome.value = 'success';
       filterForm.value.teamIds = [];
@@ -625,24 +661,15 @@ export default {
         tab: currentTab.value
       }, route);
 
-      try {
-        await Promise.all([
-          loadSeasonData(filterForm.value.seasonId),
-          loadSeasonTeamsMapping(filterForm.value.seasonId),
-          loadSeasonVisualConfig(filterForm.value.seasonId),
-          loadSeasonOverviewStats(filterForm.value.seasonId)
-        ]);
-      } finally {
-        await nextTick();
-        isPageLoading.value = false;
-        const duration = performance.now() - startTime;
-        trackPerformance('首页切换赛事加载', duration, {
-          outcome: analyticsLoadOutcome.value, resultCount: seasonMatches.value.length,
-          seasonId: filterForm.value.seasonId,
-          stage: currentSeason.value?.stage,
-          tab: currentTab.value
-        }, analyticsRoute);
-      }
+      if (!await loadSelectedSeason(filterForm.value.seasonId)) return;
+      isPageLoading.value = false;
+      const duration = performance.now() - startTime;
+      trackPerformance('首页切换赛事加载', duration, {
+        outcome: analyticsLoadOutcome.value, resultCount: seasonMatches.value.length,
+        seasonId: filterForm.value.seasonId,
+        stage: currentSeason.value?.stage,
+        tab: currentTab.value
+      }, analyticsRoute);
     };
     
     onMounted(async () => {
@@ -682,10 +709,6 @@ export default {
         })
       ]);
 
-      const requestedTab = typeof route.query.tab === 'string' ? route.query.tab : '';
-      currentTab.value = visibleHomeTabs.value.includes(requestedTab)
-        ? requestedTab : visibleHomeTabs.value[0] || 'overview';
-
       const requestedStatsCategory = typeof route.query.statsView === 'string' ? route.query.statsView : '';
       if (statsCategoryTabs.value.some(item => item.value === requestedStatsCategory)) {
         activeStatsCategory.value = requestedStatsCategory;
@@ -698,39 +721,17 @@ export default {
       if (targetSeason) {
         filterForm.value.seasonId = targetSeason.id;
         activeStage.value = normalizeStageLabel(targetSeason.stage);
+        if (!await loadSelectedSeason(targetSeason.id)) return;
       }
-
-      if (filterForm.value.seasonId) {
-        try {
-          await Promise.all([
-            loadSeasonData(filterForm.value.seasonId),
-            loadSeasonTeamsMapping(filterForm.value.seasonId),
-            loadSeasonVisualConfig(filterForm.value.seasonId),
-            loadSeasonOverviewStats(filterForm.value.seasonId)
-          ]);
-        } finally {
-          await nextTick();
-          isPageLoading.value = false;
-          await resetInitialScroll();
-          const duration = performance.now() - startTime;
-          trackPerformance('首页首次加载', duration, {
-            outcome: !seasons.value.length ? (store.state.error ? 'error' : 'empty') : analyticsLoadOutcome.value, resultCount: seasonMatches.value.length,
-            seasonId: filterForm.value.seasonId,
-            stage: currentSeason.value?.stage,
-            tab: currentTab.value
-          }, analyticsRoute);
-        }
-      } else {
-        isPageLoading.value = false;
-        await resetInitialScroll();
-        const duration = performance.now() - startTime;
-        trackPerformance('首页首次加载', duration, {
-            outcome: !seasons.value.length ? (store.state.error ? 'error' : 'empty') : analyticsLoadOutcome.value, resultCount: seasonMatches.value.length,
-          seasonId: filterForm.value.seasonId,
-          stage: currentSeason.value?.stage,
-          tab: currentTab.value
-        }, analyticsRoute);
-      }
+      isPageLoading.value = false;
+      await resetInitialScroll();
+      const duration = performance.now() - startTime;
+      trackPerformance('首页首次加载', duration, {
+        outcome: !seasons.value.length ? (store.state.error ? 'error' : 'empty') : analyticsLoadOutcome.value, resultCount: seasonMatches.value.length,
+        seasonId: filterForm.value.seasonId,
+        stage: currentSeason.value?.stage,
+        tab: currentTab.value
+      }, analyticsRoute);
     });
     
     useAnalyticsContext(() => ({ seasonId: filterForm.value.seasonId, seasonName: currentSeason.value?.name, stage: currentSeason.value?.stage }));
