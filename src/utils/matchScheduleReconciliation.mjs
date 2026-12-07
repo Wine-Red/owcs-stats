@@ -1,3 +1,4 @@
+import { seriesWinTarget } from '../../backend/shared/seriesFormat.mjs';
 const TBD_TEAM_NAMES = new Set(['', 'tbd', 'to be determined', 'unknown']);
 
 const normalizeTeamName = value => String(value || '')
@@ -40,13 +41,9 @@ const isSameScheduledMatch = (upcoming, recorded) => {
 };
 
 const getRecordedMatchState = match => {
-  const formatMatch = String(match?.boFormat || '').trim().match(/^BO\s*(\d+)$/i);
-  if (!formatMatch) return 'completed';
+  const requiredWins = seriesWinTarget(match?.boFormat);
+  if (requiredWins === null) return 'completed';
 
-  const maximumGames = Number(formatMatch[1]);
-  if (!Number.isInteger(maximumGames) || maximumGames < 1) return 'completed';
-
-  const requiredWins = Math.floor(maximumGames / 2) + 1;
   const team1Score = Number(match?.team1Score);
   const team2Score = Number(match?.team2Score);
   const hasFinished = (

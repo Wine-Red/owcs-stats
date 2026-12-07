@@ -1,3 +1,4 @@
+import { seriesWinTarget } from '../../backend/shared/seriesFormat.mjs';
 import { groupKey, sourcePath, stageName, compatibleStages } from '../../backend/services/tournamentSemantics.mjs';
 
 const record = value => {
@@ -50,8 +51,8 @@ const isFinished = match => {
   const scores = match.opponents.map(team => team.score);
   if (!scores.every(Number.isInteger) || scores[0] === scores[1]) return false;
   if (match.opponents.some(team => team.winner)) return true;
-  const bestOf = String(match.bestOf || '').match(/^BO(\d+)$/i);
-  return bestOf ? Math.max(...scores) >= Math.floor(Number(bestOf[1]) / 2) + 1 : true;
+  const requiredWins = seriesWinTarget(match.bestOf);
+  return requiredWins === null || Math.max(...scores) >= requiredWins;
 };
 
 export function attachStageResults(stage, snapshot = {}) {

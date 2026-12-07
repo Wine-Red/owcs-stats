@@ -31,10 +31,17 @@
             :key="filter.value"
             type="button"
             :class="[filter.value, { active: activeFilter === filter.value }]"
+            :aria-label="filter.label"
+            :aria-description="filter.value === 'ultimate' ? '空心方块表示就绪，实心方块表示释放' : undefined"
             :aria-pressed="activeFilter === filter.value"
             @click="selectFilter(filter.value)"
           >
-            <i></i>{{ filter.label }}
+            <template v-if="filter.value === 'ultimate'">
+              {{ filter.label }}
+              <span class="ult-key"><i class="ult-ready"></i>就绪</span>
+              <span class="ult-key"><i class="ult-used"></i>释放</span>
+            </template>
+            <template v-else><i></i>{{ filter.label }}</template>
           </button>
         </div>
         <label
@@ -58,9 +65,10 @@
         </label>
       </div>
 
-      <div class="map-timeline__board">
+      <div ref="board" class="map-timeline__board" @keydown.esc="selectedFightStart = null">
         <div class="map-timeline__labels" aria-hidden="true">
           <div class="lane-label lane-label--axis">{{ activeRound.label }}</div>
+          <div v-if="fights" class="lane-label lane-label--fights">团战 <b>{{ roundFights.length }}</b></div>
           <div class="lane-label lane-label--last-blow">最后一击</div>
           <div
             v-for="lane in playerLanes"
@@ -82,6 +90,7 @@
           @pointerup="handlePointerEnd"
           @pointercancel="handlePointerEnd"
           @wheel="handleWheel"
+          @scroll="selectedFightStart = null"
           @dragstart.prevent
         >
           <div class="map-timeline__canvas" :style="{ width: `${canvasWidth}px`, '--tick-divisions': tickViews.length - 1 }">
@@ -91,35 +100,55 @@
               </span>
             </div>
 
-            <div class="last-blow-lane lane-grid">
-              <i
-                v-for="event in visibleLastBlows"
-                :key="`last-${eventKey(event)}`"
-                class="last-blow-marker"
-                :style="markerStyle(event, activeRound.durationMs)"
-                :title="`${clock(event.timeMs)} ${eventSummary(event)}`"
-              ></i>
+            <div v-if="fights" class="fight-lane lane-grid" aria-label="本回合团战">
+              <button v-for="(fight, index) in roundFights" :key="fight.start" type="button"
+                class="fight-band" :class="{ 'is-selected': selectedFightStart === fight.start }"
+                :style="fight.style" :aria-label="fightLabel(fight, index)" :title="fightLabel(fight, index)"
+                :aria-pressed="selectedFightStart === fight.start" @click="selectFight(fight, $event)"
+                @blur="selectedFightStart = null">
+                <span v-if="fight.widthPx >= String(index + 1).length * 6 + 4">{{ index + 1 }}</span>
+              </button>
             </div>
 
-            <div
-              v-for="lane in playerLanes"
-              :key="lane.key"
-              class="player-event-lane lane-grid"
-              :class="`is-${lane.side}`"
-            >
-              <button
-                v-for="event in lane.events"
-                :key="event.renderKey"
-                type="button"
-                class="lane-marker"
-                :class="[event.category, { selected: selectedEvent?.renderKey === event.renderKey }]"
-                :style="markerStyle(event, activeRound.durationMs)"
-                :aria-label="`${clock(event.timeMs)} ${eventSummary(event)}`"
-                :title="`${clock(event.timeMs)} · ${eventSummary(event)}`"
-                @click="selectEvent(event)"
-              ></button>
+            <div class="timeline-event-tracks">
+              <div v-if="roundFights.length" class="fight-shading" aria-hidden="true">
+                <i v-for="fight in roundFights" :key="fight.start" :style="fight.style"
+                  :class="{ 'is-selected': selectedFightStart === fight.start }"></i>
+              </div>
+              <div class="last-blow-lane lane-grid">
+                <i
+                  v-for="event in visibleLastBlows"
+                  :key="`last-${eventKey(event)}`"
+                  class="last-blow-marker"
+                  :style="markerStyle(event, activeRound.durationMs)"
+                  :title="`${clock(event.timeMs)} ${eventSummary(event)}`"
+                ></i>
+              </div>
+
+              <div
+                v-for="lane in playerLanes"
+                :key="lane.key"
+                class="player-event-lane lane-grid"
+                :class="`is-${lane.side}`"
+              >
+                <button
+                  v-for="event in lane.events"
+                  :key="event.renderKey"
+                  type="button"
+                  class="lane-marker"
+                  :class="[event.category, event.ultPhase, { selected: selectedEvent?.renderKey === event.renderKey }]"
+                  :style="markerStyle(event, activeRound.durationMs)"
+                  :aria-label="`${clock(event.timeMs)} ${eventSummary(event)}`"
+                  :title="`${clock(event.timeMs)} · ${eventSummary(event)}`"
+                  @click="selectEvent(event)"
+                ></button>
+              </div>
             </div>
           </div>
+        </div>
+        <div v-if="selectedFight" class="fight-tip" role="status" :style="{ '--anchor': fightAnchor + 'px' }">
+          <div><b>第 {{ roundFights.indexOf(selectedFight) + 1 }} 团</b><time>{{ fightClock(selectedFight.start) }}–{{ fightClock(selectedFight.end) }}</time></div>
+          <div><span>首杀 <b>{{ playerName(selectedFight.firstKiller) || '待判' }}</b></span><span>首死 <b>{{ playerName(selectedFight.firstVictim) || '待判' }}</b></span></div>
         </div>
       </div>
 
@@ -137,6 +166,7 @@
 import { useFeatureAnalytics } from '@/composables/useAnalytics';
 /* global defineProps */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { segmentTeamfights } from '../../../../backend/shared/segmentTeamfights.mjs';
 
 const props = defineProps({
   mapGame: { type: Object, default: null },
@@ -151,6 +181,9 @@ const zoomStep = 0.01;
 const activeRoundId = ref('');
 const activeFilter = ref('all');
 const selectedEvent = ref(null);
+const selectedFightStart = ref(null);
+const fightAnchor = ref(0);
+const board = ref(null);
 const zoom = ref(maxZoom);
 const isDragging = ref(false);
 const trackViewport = ref(null);
@@ -175,7 +208,7 @@ const playerAliases = computed(() => {
   const aliases = new Map();
   players.value.forEach((player, index) => {
     const key = String(player?.playerId ?? player?.id ?? player?.name ?? `player-${index}`);
-    [player?.playerId, player?.id, player?.name, player?.playerName].forEach(value => {
+    [player?.playerId, player?.id, player?.name, player?.displayName, player?.playerName].forEach(value => {
       if (value !== undefined && value !== null && value !== '') aliases.set(String(value).toLowerCase(), key);
     });
   });
@@ -188,19 +221,25 @@ const resolvePlayerKey = value => {
 };
 
 const roundViews = computed(() => rounds.value.map((round, index) => {
-  const roundId = String(round?.roundId || `round-${index + 1}`);
+  const roundId = String(round?.roundId ?? `round-${index + 1}`);
   const roundIndex = Number(round?.index) || index + 1;
+  const mediaClock = props.payload?.schemaVersion === 1;
+  const axisStart = mediaClock ? Number(round.startMs) || 0 : 0;
   const roundEvents = events.value
-    .filter(event => String(event?.roundId || '') === roundId)
+    .filter(event => {
+      if (event?.roundId != null) return String(event.roundId) === roundId;
+      if (!event || !mediaClock || event.timeMs < round.startMs || event.timeMs > round.endMs) return false;
+      return rounds.value.filter(r => r.startMs <= event.timeMs && event.timeMs <= r.endMs).length === 1;
+    })
     .sort((left, right) => Number(left?.timeMs || 0) - Number(right?.timeMs || 0));
   return {
-    roundId,
+    roundId, axisStart,
     index: roundIndex,
     label: String(round?.name || round?.label || round?.title || `R${roundIndex}`),
     durationMs: Math.max(
       1,
-      Number(round?.durationMs) || Number(round?.endMs) || 0,
-      ...roundEvents.map(event => Number(event?.timeMs) || 0)
+      Number(round?.durationMs) || 0, Number(round?.endMs || 0) - axisStart,
+      ...roundEvents.map(event => Number(event?.timeMs || 0) - axisStart)
     ),
     events: roundEvents
   };
@@ -225,12 +264,21 @@ const actorKey = event => {
   return resolvePlayerKey(event?.playerId ?? event?.killerId ?? event?.actorId);
 };
 
+const ultimatePhase = type => {
+  if (type.endsWith('_ready')) return 'ult-ready';
+  if (type.endsWith('_used')) return 'ult-used';
+  return null;
+};
+
 const normalizedLaneEvents = computed(() => (activeRound.value?.events || []).flatMap((event, index) => {
   const category = sourceCategory(event);
   const baseKey = eventKey(event, index);
   const result = [];
   const primaryLane = actorKey(event);
-  if (primaryLane) result.push({ ...event, category, laneKey: primaryLane, renderKey: `${baseKey}-primary` });
+  if (primaryLane) result.push({
+    ...event, category, laneKey: primaryLane, renderKey: `${baseKey}-primary`,
+    ultPhase: category === 'ultimate' ? ultimatePhase(String(event.type).toLowerCase()) : null
+  });
 
   const victimLane = category === 'kill' ? resolvePlayerKey(event?.victimId ?? event?.targetId) : '';
   if (victimLane && victimLane !== primaryLane) {
@@ -289,6 +337,31 @@ const minZoom = computed(() => {
 });
 const canZoomOut = computed(() => minZoom.value < maxZoom - 0.005);
 const canvasWidth = computed(() => Math.round(baseCanvasWidth.value * zoom.value));
+const fights = computed(() => segmentTeamfights(props.payload)?.filter(fight => !fight.review.length) ?? null);
+const roundFights = computed(() => {
+  const round = activeRound.value;
+  if (!round || !fights.value) return [];
+  return fights.value.filter(fight => String(fight.roundId) === round.roundId).map(fight => {
+    const width = (fight.end - fight.start) / round.durationMs;
+    return { ...fight, widthPx: width * canvasWidth.value,
+      style: { left: (fight.start - round.axisStart) / round.durationMs * 100 + '%', width: width * 100 + '%' } };
+  });
+});
+const selectedFight = computed(() => roundFights.value.find(fight => fight.start === selectedFightStart.value));
+function fightClock(ms) {
+  const seconds = String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+  const fraction = String(ms % 1000).padStart(3, '0').replace(/0+$/, '');
+  return Math.floor(ms / 60000) + ':' + seconds + (fraction ? '.' + fraction : '');
+}
+function fightLabel(fight, index) {
+  return `第 ${index + 1} 团，${fightClock(fight.start)}–${fightClock(fight.end)}，首杀 ${playerName(fight.firstKiller) || '待判'}，首死 ${playerName(fight.firstVictim) || '待判'}`;
+}
+function selectFight(fight, event) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  fightAnchor.value = rect.left + rect.width / 2 - board.value.getBoundingClientRect().left;
+  selectedFightStart.value = selectedFightStart.value === fight.start ? null : fight.start;
+  selectedEvent.value = null;
+}
 const zoomPercent = computed(() => Math.round(zoom.value * 100));
 const zoomProgress = computed(() => canZoomOut.value
   ? (zoom.value - minZoom.value) / (maxZoom - minZoom.value) * 100
@@ -297,7 +370,7 @@ const tickViews = computed(() => {
   const duration = Math.max(1, Number(activeRound.value?.durationMs || 0));
   const divisions = Math.max(4, Math.min(8, Math.round(canvasWidth.value / 180)));
   return Array.from({ length: divisions + 1 }, (_, index) => ({
-    timeMs: duration * index / divisions,
+    timeMs: (activeRound.value?.axisStart || 0) + duration * index / divisions,
     position: index / divisions * 100
   }));
 });
@@ -319,7 +392,8 @@ watch(minZoom, (nextMinimum, previousMinimum) => {
 });
 
 const selectRound = roundId => {
-  if (activeRoundId.value !== roundId) track('timeline_round', { round: roundViews.value.find(round => round.roundId === roundId)?.label });
+  if (activeRoundId.value === roundId) return;
+  track('timeline_round', { round: roundViews.value.find(round => round.roundId === roundId)?.label });
   activeRoundId.value = roundId;
   activeFilter.value = 'all';
   resetView();
@@ -335,6 +409,7 @@ function resetView(resetRound = false) {
   if (resetRound) activeRoundId.value = '';
   zoom.value = maxZoom;
   selectedEvent.value = null;
+  selectedFightStart.value = null;
   cancelMomentum();
   activePointerId = null;
   dragOrigin = null;
@@ -350,6 +425,7 @@ const setZoomAround = (value, clientX) => {
   const viewport = trackViewport.value;
   const nextZoom = clampZoom(value);
   if (!viewport || nextZoom === zoom.value) return;
+  selectedFightStart.value = null;
   cancelMomentum();
   const rect = viewport.getBoundingClientRect();
   const offset = Number.isFinite(clientX) ? clientX - rect.left : viewport.clientWidth / 2;
@@ -384,6 +460,19 @@ const observeViewport = () => {
 
 watch([activeRoundId, () => props.payload, () => props.loading], () => {
   nextTick(observeViewport);
+}, { flush: 'post' });
+
+// Give narrow screens enough context to see the opening engagements. Apply
+// once per round, so resizing or selecting a marker preserves manual zoom.
+let framedRound;
+watch([activeRound, viewportWidth], ([round, width]) => {
+  if (!round || !width || framedRound === round) return;
+  framedRound = round;
+  const firstFights = roundFights.value.slice(0, 2);
+  if (!firstFights.length) return;
+  const throughOpening = Math.min(round.durationMs, (firstFights.at(-1).end - round.axisStart) * 1.06);
+  const fit = width * round.durationMs / (baseCanvasWidth.value * Math.max(1, throughOpening));
+  zoom.value = clampZoom(Math.floor(fit * 100) / 100);
 }, { flush: 'post' });
 
 onMounted(() => nextTick(observeViewport));
@@ -426,7 +515,7 @@ const handlePointerDown = event => {
   if (!viewport || activePointerId !== null) return;
   // Event buttons need their normal click; capturing the pointer here redirects
   // that click to the viewport and used to make desktop event details unreachable.
-  if (event.target.closest?.('.lane-marker')) return;
+  if (event.target.closest?.('.lane-marker, .fight-band')) return;
   cancelMomentum();
   activePointerId = event.pointerId;
   try { viewport.setPointerCapture(event.pointerId); } catch { /* synthetic pointers do not support capture */ }
@@ -501,7 +590,8 @@ const clock = milliseconds => {
 const markerStyle = (event, durationValue) => {
   const duration = Math.max(1, Number(durationValue) || 0);
   const edgeInset = Math.min(5, 6 / Math.max(1, canvasWidth.value) * 100);
-  const position = Math.max(edgeInset, Math.min(100 - edgeInset, (Number(event?.timeMs) || 0) / duration * 100));
+  const time = (Number(event?.timeMs) || 0) - (activeRound.value?.axisStart || 0);
+  const position = Math.max(edgeInset, Math.min(100 - edgeInset, time / duration * 100));
   return { left: `${position.toFixed(3)}%` };
 };
 
@@ -512,7 +602,7 @@ function eventKey(event, fallback = 0) {
 const playerName = value => {
   const key = resolvePlayerKey(value);
   const player = players.value.find((item, index) => String(item?.playerId ?? item?.id ?? item?.name ?? `player-${index}`) === key);
-  return String(player?.name || player?.playerName || value || '');
+  return String(player?.displayName || player?.name || player?.playerName || value || '');
 };
 
 const eventKind = event => ({ kill: '击杀', ultimate: '大招', hero: '英雄', death: '死亡', other: '事件' }[event.category || sourceCategory(event)]);
@@ -533,7 +623,10 @@ const eventSummary = event => {
   if (category === 'death') return `${target || actor || '选手'} · 死亡`;
   if (category === 'kill') return actor && target ? `${actor} → ${target}` : actor || target || '击杀';
   if (category === 'hero') return [actor, hero].filter(Boolean).join(' · ') || '英雄切换';
-  if (category === 'ultimate') return [actor, hero].filter(Boolean).join(' · ') || '使用大招';
+  if (category === 'ultimate') {
+    const action = { 'ult-ready': '大招就绪', 'ult-used': '大招释放' }[event.ultPhase] || '大招事件';
+    return [actor, hero, action].filter(Boolean).join(' · ');
+  }
   return [actor, String(event?.type || '').replaceAll('_', ' ')].filter(Boolean).join(' · ') || '比赛事件';
 };
 
@@ -584,7 +677,8 @@ onBeforeUnmount(() => {
 .map-timeline__filters button { display: inline-flex; min-height: 34px; flex: 0 0 auto; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; color: #7c828b; background: #f5f6f8; cursor: pointer; font-size: 9px; font-weight: 700; }
 .map-timeline__filters button i { width: 6px; height: 6px; border-radius: 50%; background: #9299a2; }
 .map-timeline__filters button.kill i { border-radius: 1px; background: var(--event-kill); transform: rotate(45deg); }
-.map-timeline__filters button.ultimate i { border-radius: 1px; background: var(--event-ultimate); }
+.ult-key { display: inline-flex; align-items: center; gap: 3px; }
+.map-timeline__filters .ult-key i { box-sizing: border-box; width: 7px; height: 7px; border-radius: 2px; }
 .map-timeline__filters button.hero i { background: var(--event-hero); }
 .map-timeline__filters button.death i { background: var(--event-death); }
 .map-timeline__filters button.active { border-color: #dfe3e7; color: #26292e; background: #fff; }
@@ -606,6 +700,23 @@ onBeforeUnmount(() => {
 .map-timeline__labels { z-index: 3; color: #626b74; background: #f5f7f9; box-shadow: 4px 0 10px rgba(29, 38, 46, .07); }
 .lane-label { display: flex; align-items: center; min-width: 0; padding: 0 9px; border-bottom: 1px solid #e2e7eb; font-size: 7px; }
 .lane-label--axis { height: 20px; color: #626b74; font-weight: 800; }
+.lane-label--fights, .fight-lane { box-sizing: border-box; height: 26px; }
+.lane-label--fights { gap: 5px; color: #363b40; font-size: 10px; font-weight: 700; }
+.lane-label--fights b { color: #9b4914; font: 700 10px var(--vis-font-numeric); }
+.map-timeline__board { position: relative; }
+.fight-band { position: absolute; top: 3px; bottom: 3px; min-width: 2px; padding: 0; overflow: hidden; border: 0; border-inline: 1px solid #dc7a37; border-radius: 2px; background: #ffebd9; color: #823809; font: 750 10px/1 var(--vis-font-numeric); font-variant-numeric: tabular-nums; cursor: pointer; }
+.fight-band:hover, .fight-band.is-selected, .fight-band:focus-visible { background: #ffd4af; color: #582800; box-shadow: inset 0 -2px var(--vis-accent); }
+.fight-band:focus-visible { outline: 2px solid var(--vis-text-strong); outline-offset: 1px; }
+.timeline-event-tracks { position: relative; }
+.fight-shading { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.fight-shading i { position: absolute; inset-block: 0; min-width: 1px; box-sizing: border-box; border-inline: 1px solid rgb(222 125 43 / 18%); background: rgb(250 158 53 / 7%); }
+.fight-shading i.is-selected { border-color: rgb(219 111 29 / 48%); background: rgb(250 158 53 / 14%); }
+.fight-tip { position: absolute; z-index: 6; top: 45px; left: clamp(4px, calc(var(--anchor) - 90px), calc(100% - 184px)); width: 180px; box-sizing: border-box; padding: 8px 10px; color: #252a2f; background: #fff; border: 1px solid #e1d5c9; border-top: 2px solid var(--vis-accent); box-shadow: 0 3px 12px rgb(35 28 16 / 12%); border-radius: 3px; pointer-events: none; }
+.fight-tip div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11px; }
+.fight-tip div + div { margin-top: 4px; font-size: 10px; }
+.fight-tip time, .fight-tip b { font-variant-numeric: tabular-nums; }
+.fight-tip time, .fight-tip span { color: #63696e; }
+.fight-tip span b { color: #282c30; }
 .lane-label--last-blow { height: 18px; color: #8b939b; }
 .lane-label--player { height: var(--lane-height); gap: 6px; }
 .lane-label--player i { width: 3px; height: 9px; flex: 0 0 3px; background: var(--vis-team-left, #111); }
@@ -628,7 +739,7 @@ onBeforeUnmount(() => {
 .last-blow-lane { height: 18px; background-color: #fafbfc; }
 .player-event-lane { height: var(--lane-height); }
 .player-event-lane.is-team2 { background-color: #fffdfb; }
-.last-blow-marker { position: absolute; top: 4px; width: 2px; height: 10px; background: #ff7a2f; transform: translateX(-50%); }
+.last-blow-marker { position: absolute; z-index: 2; top: 4px; width: 2px; height: 10px; background: #ff7a2f; transform: translateX(-50%); }
 
 .lane-marker { position: absolute; top: 50%; z-index: 2; width: 8px; height: 8px; padding: 0; border: 1px solid transparent; background: #8a949e; cursor: pointer; transform: translate(-50%, -50%); transition: filter .12s ease, transform .12s ease; }
 .lane-marker:hover,
@@ -638,7 +749,11 @@ onBeforeUnmount(() => {
 .lane-marker.kill:hover,
 .lane-marker.kill:focus-visible,
 .lane-marker.kill.selected { transform: translate(-50%, -50%) rotate(45deg) scale(1.16); }
-.lane-marker.ultimate { border-radius: 2px; border-color: #5f45b8; background: var(--event-ultimate); }
+.lane-marker.ultimate { border-radius: 2px; }
+.lane-marker.ult-ready { top: calc(50% - 4px); }
+.lane-marker.ult-used { top: calc(50% + 4px); }
+.lane-marker.ult-ready, .map-timeline__filters .ult-key .ult-ready { border: 2px solid #7658d6; background: #fff; }
+.lane-marker.ult-used, .map-timeline__filters .ult-key .ult-used { border: 1px solid #5f45b8; background: var(--event-ultimate); }
 .lane-marker.hero { border-radius: 50%; background: var(--event-hero); }
 .lane-marker.death { border-radius: 50%; background: var(--event-death); }
 .lane-marker.other { border-radius: 2px; background: #8d98a2; }
@@ -679,5 +794,19 @@ onBeforeUnmount(() => {
   .lane-label--player { gap: 5px; }
   .lane-label--player span { font-size: 7px; }
   .map-timeline__selection { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+}
+
+@media (max-width: 480px) {
+  .map-timeline__filters { gap: 3px; }
+  .map-timeline__filters button { padding-inline: 4px; }
+  .map-timeline__zoom input { width: 64px; }
+}
+
+@media (max-width: 370px) {
+  .map-timeline__toolbar { flex-wrap: wrap; gap: 0; padding-top: 4px; }
+  .map-timeline__filters { flex-basis: 100%; margin: 0; }
+  .map-timeline__zoom { width: 100%; }
+  .map-timeline__zoom > span { display: inline; }
+  .map-timeline__zoom input { flex: 1; }
 }
 </style>

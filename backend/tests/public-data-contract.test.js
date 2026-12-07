@@ -14,7 +14,7 @@ const statRow = { id: 99, mapGameId: 10, playerId: 20, playerName: 'Same', playe
 
 test('projection normalizes units and preserves unknowns without leaking source fields', () => {
   const parent = dto.match({ ...matchRow, externalId: 'private', updatedAt: 'private' });
-  assert.equal(parent.format, 'BO5');
+  assert.equal(parent.format, 'FT3');
   assert.equal(parent.stage, null);
   assert.equal(parent.externalId, undefined);
   const stat = dto.playerStat(statRow);

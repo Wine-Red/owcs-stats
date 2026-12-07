@@ -114,7 +114,8 @@ const apiService = {
   deleteMatch: (id) => api.delete(`/matches/${id}`),
   getMatchMapGames: (matchId) => api.get(`/matches/${matchId}/map-games`),
   syncExternalMatches: () => api.post('/matches/sync-external'),
-  exportMatches: (matchIds) => api.post('/matches/export', { matchIds }, { responseType: 'blob' }),
+  previewMatchExport: scope => api.post('/matches/export/preview', scope),
+  exportMatches: scope => api.post('/matches/export', Array.isArray(scope) ? { matchIds: scope } : scope, { responseType: 'blob', timeout: 0 }),
 
   // 地图局相关
   getMapGames: (filters) => api.get('/map-games', { params: filters }),

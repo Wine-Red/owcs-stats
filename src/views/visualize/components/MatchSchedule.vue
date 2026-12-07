@@ -229,6 +229,7 @@
 </template>
 
 <script>
+import { seriesFormat } from '../../../../backend/shared/seriesFormat.mjs';
 import { useFeatureAnalytics } from '@/composables/useAnalytics';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -371,7 +372,7 @@ export default {
         dateKey: normalizeDateKey(match.matchDate),
         timestamp: null,
         timeLabel: '—',
-        boFormat: String(match.boFormat || '').trim(),
+        boFormat: seriesFormat(match.boFormat),
         team1: {
           id: localTeam1?.id ?? match.team1Id,
           name: String(localTeam1?.name || 'Unknown'),

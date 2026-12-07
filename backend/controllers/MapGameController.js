@@ -1,4 +1,5 @@
 const { calculateMapFleta, serializeMapFleta } = require('../services/FletaStatsService');
+const { calculateMapFightOpenings } = require('../services/FightOpeningService');
 const MapGame = require('../models/MapGame');
 const PlayerStat = require('../models/PlayerStat');
 const PlayerHeroStat = require('../models/PlayerHeroStat');
@@ -588,7 +589,9 @@ const MapGameController = {
       const timeline = await MapGameTimeline.findOne({ where: { mapGameId: id }, raw: true });
       const rows = playerStats.map(stat => stat.toJSON());
       const fleta = calculateMapFleta(mapGame, rows, timeline?.payload);
-      res.status(200).json(rows.map(stat => ({ ...stat, ...serializeMapFleta(fleta.get(Number(stat.playerId))) })));
+      const openings = calculateMapFightOpenings(mapGame, rows, timeline?.payload);
+      res.status(200).json(rows.map(stat => ({ ...stat, ...serializeMapFleta(fleta.get(Number(stat.playerId))),
+        fightOpenings: openings.get(Number(stat.playerId)) ?? null })));
     } catch (error) {
       console.error('获取地图局选手数据失败:', error);
       res.status(500).json({ error: error.message });

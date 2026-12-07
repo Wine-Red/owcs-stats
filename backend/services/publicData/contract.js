@@ -1,3 +1,4 @@
+const { seriesFormat } = require('../../shared/seriesFormat.mjs');
 const { unavailable } = require('./errors');
 const { MODES, ROLES, isDate, normalizeName } = require('./parameters');
 
@@ -45,11 +46,11 @@ const match = (row, range) => {
     && (score1 === score2 || winnerId !== id(score1 > score2 ? row.team1Id : row.team2Id))) {
     throw unavailable('Series winner conflicts with the series score.');
   }
-  const format = typeof row.boFormat === 'string' ? row.boFormat.trim().toUpperCase() : '';
+
   return {
     id: id(row.id), competition: ref(row.seasonId, row.competitionName),
     stage: range ? ref(range.id, range.name) : null, date: row.matchDate,
-    format: /^BO[1-9][0-9]*$/.test(format) ? format : null,
+    format: seriesFormat(row.boFormat),
     team1: { team: ref(row.team1Id, row.team1Name), score: score1 },
     team2: { team: ref(row.team2Id, row.team2Name), score: score2 },
     winner_team_id: winnerId

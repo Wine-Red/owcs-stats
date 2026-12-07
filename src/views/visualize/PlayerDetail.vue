@@ -241,7 +241,7 @@
             @click="goToMatchDetail(match)"
           >
             <span class="match-card-top">
-              <span class="match-date">{{ formatDate(match.matchDate) }}<template v-if="match.boFormat"> · {{ match.boFormat }}</template></span>
+              <span class="match-date">{{ formatDate(match.matchDate) }}<template v-if="seriesFormat(match.boFormat)"> · {{ seriesFormat(match.boFormat) }}</template></span>
               <span class="result-cell" :class="getMatchResultClass(match)">{{ getMatchResultLabel(match) }}</span>
             </span>
             <span class="match-teams">
@@ -265,6 +265,7 @@
 </template>
 
 <script>
+import { seriesFormat } from '../../../backend/shared/seriesFormat.mjs';
 import FletaHelp from './components/FletaHelp.vue';
 import { snapshotRoute } from '@/analytics/core.mjs';
 import { useAnalyticsContext } from '@/composables/useAnalytics';
@@ -781,6 +782,7 @@ export default {
     }));
 
     return {
+      seriesFormat,
       isLoading,
       activeTab,
       detailTabs,

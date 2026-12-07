@@ -87,6 +87,12 @@ const ensureTimelineAggregationSchema = async () => {
   const queryInterface = sequelize.getQueryInterface();
   const tables = (await queryInterface.showAllTables()).map(lowerTableName);
   const { DataTypes } = require('sequelize');
+  if (tables.includes('player_stats')) {
+    const columns = await queryInterface.describeTable('player_stats');
+    if (!columns.criticalDamagePercent) {
+      await queryInterface.addColumn('player_stats', 'criticalDamagePercent', { type: DataTypes.FLOAT, allowNull: true });
+    }
+  }
   if (tables.includes('heroes')) {
     const columns = await queryInterface.describeTable('heroes');
     if (!columns.externalId) {

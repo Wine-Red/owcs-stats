@@ -1,3 +1,4 @@
+const { seriesFormat, seriesWinTarget } = require('../shared/seriesFormat.mjs');
 const cheerio = require('cheerio');
 const { createHash } = require('crypto');
 const { parseTournamentUrl } = require('./LiquipediaRosterParser');
@@ -57,7 +58,7 @@ const translateRule = value => {
     .replace(/Double[- ]elimination bracket\.?/gi, '双败淘汰制')
     .replace(/Single[- ]elimination bracket\.?/gi, '单败淘汰制')
     .replace(/Swiss with (\d+) rounds\.?/gi, '$1 轮瑞士制')
-    .replace(/All matches(?: \(excl\. Grand Finals?\))? are (?:Ft|Bo)(\d+)\.?/gi, (all, n) => `${/excl/.test(all) ? '除总决赛外，所有比赛' : '所有比赛'}采用${/Ft/.test(all) ? `先胜 ${n} 局` : `BO${n}`}制`)
+    .replace(/All matches(?: \(excl\. Grand Finals?\))? are ((?:Ft|Bo)\d+)\.?/gi, (all, format) => `${/excl/.test(all) ? '除总决赛外，所有比赛' : '所有比赛'}采用先胜 ${seriesWinTarget(format)} 局制`)
     .replace(/Grand Finals? (?:is|are) Ft(\d+)\.?/gi, '总决赛先胜 $1 局')
     .replace(/Top (\d+) teams advance to /gi, '前 $1 名晋级至')
     .replace(/(\d+) teams that reach (\d+) wins advance\.?/gi, '$1 支取得 $2 胜的队伍晋级')
@@ -67,7 +68,7 @@ const translateRule = value => {
   text = text.replace(/(\d+)(?:st|nd|rd|th)/g, '$1日');
   const countries = { Americas: '美洲', EMEA: '欧洲中东非洲', Asia: '亚洲', 'Saudi Arabia': '沙特阿拉伯', China: '中国', Canada: '加拿大', 'United States': '美国', Sweden: '瑞典', Germany: '德国', France: '法国', 'South Korea': '韩国', Australia: '澳大利亚', Colombia: '哥伦比亚', Mexico: '墨西哥', Denmark: '丹麦', 'United Kingdom': '英国', Spain: '西班牙', Japan: '日本', Thailand: '泰国' };
   Object.entries(countries).forEach(([from, to]) => { text = text.replace(new RegExp(`\\b${from}\\b`, 'g'), to); });
-  return translateLabel(text);
+  return translateLabel(text).replace(/\b(?:bo|ft)\d+\b/gi, token => seriesFormat(token));
 };
 const article = href => {
   if (!href) return null;
@@ -112,8 +113,8 @@ function parseTournamentHtml({ html, page, revisionId, allowEmpty = false }) {
     const opponents = [0, 1].map(i => ({ ...team(sides.eq(i)), score: values[i], winner: sides.eq(i).hasClass('match-info-header-winner') || entries.eq(i).find('.brkts-opponent-win').length > 0 }));
     const seconds = Number(popup.find('[data-timestamp]').first().attr('data-timestamp'));
     const timestamp = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
-    const bo = clean(popup.find('.match-info-header-scoreholder-lower').text()).match(/Bo\d+/i)?.[0]?.toUpperCase() || null;
-    return { id: slot, opponents, timestamp, bestOf: bo, sourceUrl: pageUrl };
+    const format = clean(popup.find('.match-info-header-scoreholder-lower').text()).match(/\b(?:bo|ft)\s*\d+\b/i)?.[0];
+    return { id: slot, opponents, timestamp, bestOf: seriesFormat(format), sourceUrl: pageUrl };
   };
   const blocks = [];
   const warnings = [];

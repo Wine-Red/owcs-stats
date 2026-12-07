@@ -43,6 +43,11 @@ const PlayerStat = sequelize.define('PlayerStat', {
     allowNull: false,
     defaultValue: 0
   },
+  criticalDamagePercent: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+    validate: { min: 0, max: 100 }
+  },
   healing: {
     type: DataTypes.INTEGER,
     allowNull: false,

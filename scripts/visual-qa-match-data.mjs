@@ -49,7 +49,7 @@ const maps = [
 const match = {
   id: 7, externalId: 'owcs-2026-cn-s1-match-07', seasonId: 1,
   team1Id: 1, team2Id: 2, winnerId: 1, team1Score: 3, team2Score: 0,
-  matchDate: '2026-09-01', boFormat: 'BO5',
+  matchDate: '2026-09-01', boFormat: 'FT3',
   Season: { id: 1, name: 'OWCS 2026 中国赛区 第一赛季' }, team1: teams[0], team2: teams[1], winner: teams[0]
 };
 const heroNames = ['末日铁拳', '猎空', '源氏', '安娜', '禅雅塔'];
@@ -140,6 +140,7 @@ const timelinePayload = {
     { eventId: 'event-3', roundId: 'round-2', timeMs: 12_000, type: 'hero_selected', status: 'confirmed', playerId: 'ALPHARI', heroName: '源氏' },
     { eventId: 'event-4', roundId: 'round-2', timeMs: 37_000, type: 'kill', status: 'confirmed', killerId: 'EZHAN', victimId: 'BELOSREA', heroName: '猎空' },
     { eventId: 'event-5', roundId: 'round-2', timeMs: 62_000, type: 'kill', status: 'confirmed', killerId: 'PINEAPPLE', victimId: 'ALPHARI', heroName: '温斯顿' },
+    { eventId: 'event-6-ready', roundId: 'round-2', timeMs: 83_000, type: 'ultimate_ready', status: 'confirmed', playerId: 'MMONK', heroName: '安娜' },
     { eventId: 'event-6', roundId: 'round-2', timeMs: 91_000, type: 'ultimate_used', status: 'confirmed', playerId: 'MMONK', heroName: '安娜' },
     { eventId: 'event-7', roundId: 'round-2', timeMs: 118_000, type: 'kill', status: 'confirmed', killerId: 'KANEKI', victimId: 'LIGE', heroName: '猎空' },
     { eventId: 'event-8', roundId: 'round-2', timeMs: 136_000, type: 'hero_selected', status: 'confirmed', playerId: 'LIGE', heroName: 'D.Va' },
@@ -162,6 +163,10 @@ vite.stderr.on('data', chunk => { viteLog += String(chunk); });
 let browser;
 
 async function installMocks(page) {
+  await page.route('https://hm.baidu.com/hm.js*', route =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }));
+  await page.route('https://owmini.xyz/images/tbd.png', route =>
+    route.fulfill({ path: join(projectRoot, 'public/branding/team-tbd.png') }));
   await page.route(/\/(?:api|public-api)\//u, async route => {
     const url = new URL(route.request().url());
     const pathname = url.pathname.replace(/^\/public-api(?=\/)/u, '/api');
@@ -457,21 +462,34 @@ async function capturePublic(context, output, mobile = false) {
     }
   }
   await page.getByRole('button', { name: '大招', exact: true }).click();
-  assert.ok(await page.locator('.lane-marker.ultimate').count() >= 3);
+  const ready = page.getByRole('button', { name: /MMONK · 安娜 · 大招就绪/u });
+  const used = page.getByRole('button', { name: /MMONK · 安娜 · 大招释放/u });
+  const markerFill = element => getComputedStyle(element).backgroundColor;
+  assert.notEqual(await ready.evaluate(markerFill), await used.evaluate(markerFill));
+  for (const [marker, action] of [[ready, '大招就绪'], [used, '大招释放']]) {
+    await marker.click();
+    assert.ok((await page.locator('.map-timeline__selection').innerText()).includes(action));
+  }
+  assert.equal(await page.locator('.lane-marker.ultimate').count(), 4);
   assert.equal(await page.locator('.lane-marker:not(.ultimate)').count(), 0);
   await page.getByRole('button', { name: '全部', exact: true }).click();
 
   const hasHorizontalOverflow = await viewport.evaluate(element => element.scrollWidth > element.clientWidth);
   if (hasHorizontalOverflow) {
-    await viewport.evaluate(element => {
-      element.scrollLeft = Math.max(120, (element.scrollWidth - element.clientWidth) * 0.35);
+    await viewport.scrollIntoViewIfNeeded();
+    const scrollRange = await viewport.evaluate(element => {
+      const range = element.scrollWidth - element.clientWidth;
+      element.scrollLeft = range * 0.2;
+      return range;
     });
     const scrollBeforeDrag = await viewport.evaluate(element => element.scrollLeft);
     const viewportBox = await viewport.boundingBox();
     assert.ok(viewportBox);
-    await page.mouse.move(viewportBox.x + viewportBox.width * 0.72, viewportBox.y + 80);
+    const dragStart = viewportBox.x + viewportBox.width * 0.72;
+    const dragDistance = Math.min(viewportBox.width * 0.27, scrollRange * 0.35);
+    await page.mouse.move(dragStart, viewportBox.y + 8);
     await page.mouse.down();
-    await page.mouse.move(viewportBox.x + viewportBox.width * 0.45, viewportBox.y + 80, { steps: 4 });
+    await page.mouse.move(dragStart - dragDistance, viewportBox.y + 8, { steps: 2 });
     await page.mouse.up();
     const scrollAfterRelease = await viewport.evaluate(element => element.scrollLeft);
     assert.ok(scrollAfterRelease > scrollBeforeDrag, JSON.stringify({ scrollBeforeDrag, scrollAfterRelease }));
@@ -557,7 +575,8 @@ async function capturePublic(context, output, mobile = false) {
   assert.equal(layout.playerLabelCount, 10, JSON.stringify(layout));
   assert.equal(layout.playerLaneCount, 10, JSON.stringify(layout));
   assert.equal(layout.roundCanvasCount, 1, JSON.stringify(layout));
-  assert.ok(layout.boardHeight > 200 && layout.boardHeight <= 255, JSON.stringify(layout));
+  const heightOutsidePlayerLanes = layout.boardHeight - layout.playerLaneCount * defaultScale.laneHeight;
+  assert.ok(heightOutsidePlayerLanes >= 38 && heightOutsidePlayerLanes <= 55, JSON.stringify(layout));
   assert.equal(layout.boardIsLight, true, JSON.stringify(layout));
   assert.ok(layout.minRoundWidth >= 50, JSON.stringify(layout));
   assert.ok(layout.toolbarHeight >= 44 && layout.toolbarHeight <= 48, JSON.stringify(layout));

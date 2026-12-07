@@ -97,7 +97,7 @@ test('real China source: Swiss rounds, selected latest standings, six-game doubl
   const bracket = data.blocks.at(-1);
   assert.equal(bracket.matches.length, 6);
   assert.equal(bracket.edges.length, 5);
-  assert.equal(bracket.matches.find(m => m.round === '总决赛').bestOf, 'BO7');
+  assert.equal(bracket.matches.find(m => m.round === '总决赛').bestOf, 'FT4');
   assert.deepEqual(bracket.matches.find(m => m.round === '总决赛').opponents.map(t => t.score), [4, 1]);
   assert.equal(new Set(bracket.matches.map(m => `${m.depth}:${m.y}`)).size, 6);
   assert.ok(data.children[0].endsWith('/Regular Season'));

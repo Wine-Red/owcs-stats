@@ -13,6 +13,7 @@ router.get('/', MatchController.getAll);
 router.post('/sync-external', MatchController.syncExternalMatches);
 
 // 导出比赛数据
+router.post('/export/preview', MatchController.previewExport);
 router.post('/export', MatchController.exportMatches);
 
 // 获取单个比赛

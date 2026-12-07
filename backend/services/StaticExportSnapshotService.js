@@ -1,4 +1,5 @@
 const { calculateMapFleta, serializeMapFleta } = require('./FletaStatsService');
+const { calculateMapFightOpenings } = require('./FightOpeningService');
 const Season = require('../models/Season');
 const Team = require('../models/Team');
 const TeamAlias = require('../models/TeamAlias');
@@ -137,7 +138,9 @@ const buildStaticExportSnapshot = async ({ schedule: suppliedSchedule } = {}) =>
   for (const game of mapGamesDetailed) {
     const stats = playerStatsDetailed.filter(stat => Number(stat.mapGameId) === Number(game.id));
     const fleta = calculateMapFleta(game, stats, timelines[game.id]?.payload);
-    for (const stat of stats) Object.assign(stat, serializeMapFleta(fleta.get(Number(stat.playerId))));
+    const openings = calculateMapFightOpenings(game, stats, timelines[game.id]?.payload);
+    for (const stat of stats) Object.assign(stat, serializeMapFleta(fleta.get(Number(stat.playerId))),
+      { fightOpenings: openings.get(Number(stat.playerId)) ?? null });
   }
   const collections = {
     seasons, teams, players, maps, heroes, seasonTeams, seasonTeamPlayers, matches,

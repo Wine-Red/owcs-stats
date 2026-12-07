@@ -77,7 +77,7 @@
 | `competition` | EntityRef | 所属赛事 |
 | `stage` | EntityRef / null | 该赛事内部阶段 |
 | `date` | date | 已记录比赛日期 |
-| `format` | string / null | `BO3`、`BO5`、`BO7` 等，未知为 null |
+| `format` | string / null | `FT2`、`FT3`、`FT4` 等，未知为 null |
 | `team1`, `team2` | TeamResult | 固定侧位的队伍和系列赛比分 |
 | `winner_team_id` | integer / null | 已确认胜方，必须属于双方；未知为 null |
 

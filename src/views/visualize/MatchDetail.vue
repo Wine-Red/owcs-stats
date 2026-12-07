@@ -121,7 +121,7 @@
                       </div>
 
                       <div v-if="teamBlock.players.length" class="stats-rows">
-                        <div v-for="player in teamBlock.players" :key="player.playerId" class="stat-player-row">
+                        <div v-for="player in teamBlock.players" :key="player.playerId" class="stat-player-row" :class="{ 'has-openings': hasMatchTimeline }">
                           <img :src="getRoleIconUrl(player.role)" class="sp-role-icon" :alt="player.role" />
                           <div class="sp-body">
                             <div class="sp-line1">
@@ -133,6 +133,11 @@
                               <span class="sp-stat"><em>伤害</em><span :class="{ 'match-best': player.damage > 0 && player.damage === overallStats.maxStats.damage }">{{ formatNumber(player.damage) }}</span></span>
                               <span class="sp-stat"><em>治疗</em><span :class="{ 'match-best': player.healing > 0 && player.healing === overallStats.maxStats.healing }">{{ formatNumber(player.healing) }}</span></span>
                               <span class="sp-stat"><em>抵挡</em><span :class="{ 'match-best': player.mitigation > 0 && player.mitigation === overallStats.maxStats.mitigation }">{{ formatNumber(player.mitigation) }}</span></span>
+                            </div>
+                          </div>
+                          <div v-if="hasMatchTimeline" class="sp-openings">
+                            <div v-for="metric in openingMetrics" :key="metric.kind">
+                              <span>{{ metric.label }}</span><OpeningRateValue :stats="player.fightOpenings" :kind="metric.kind" />
                             </div>
                           </div>
                         </div>
@@ -268,6 +273,13 @@
                         </div>
                       </div>
 
+                      <div v-if="hasCurrentMapTimeline" class="map-opening-compare" aria-label="所选选手的团战首杀率与团战首死率">
+                        <div v-for="metric in openingMetrics" :key="metric.kind" class="map-opening-compare__row">
+                          <OpeningRateValue :stats="activeMapRadarCard.team1Player?.fightOpenings" :kind="metric.kind" />
+                          <span class="map-opening-compare__label">{{ metric.label }}</span>
+                          <OpeningRateValue :stats="activeMapRadarCard.team2Player?.fightOpenings" :kind="metric.kind" />
+                        </div>
+                      </div>
                       <div :key="activeMapRadarCard.key" :ref="(el) => setMapPlayerRadarRef(activeMapRadarCard, el)" class="map-player-radar"></div>
                     </div>
                   </div>
@@ -336,6 +348,7 @@
                               </div>
                               <div class="sp-line2">
                                 <span class="sp-stat"><em>伤害</em>{{ formatNumber(player.damage) }}</span>
+                                <span v-if="player.criticalDamagePercent != null" class="sp-stat"><em>暴击伤害</em>{{ player.criticalDamagePercent }}%</span>
                                 <span class="sp-stat"><em>治疗</em>{{ formatNumber(player.healing) }}</span>
                                 <span class="sp-stat"><em>抵挡</em>{{ formatNumber(player.mitigation) }}</span>
                               </div>
@@ -396,6 +409,7 @@
 </template>
 
 <script>
+import { seriesFormat } from '../../../backend/shared/seriesFormat.mjs';
 import { snapshotRoute } from '@/analytics/core.mjs';
 import { useAnalyticsContext } from '@/composables/useAnalytics';
 import { useAssistantContext } from '@/services/assistantContext';
@@ -414,12 +428,14 @@ import ContentChoiceGroup from './components/ContentChoiceGroup.vue';
 import { aggregateMatchFleta } from '@/utils/matchFleta.mjs';
 import FletaValue from './components/FletaValue.vue';
 import MatchMapTimeline from './components/MatchMapTimeline.vue';
+import OpeningRateValue from './components/OpeningRateValue.vue';
+import { sumFightOpenings } from '../../../backend/shared/fightOpeningTotals.mjs';
 
 const TBD_LOGO_URL = TBD_TEAM_LOGO_URL;
 
 export default {
   name: 'MatchDetail',
-  components: { DetailTopbar, ContentChoiceGroup, MatchMapTimeline, FletaValue },
+  components: { DetailTopbar, ContentChoiceGroup, MatchMapTimeline, OpeningRateValue, FletaValue },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -428,6 +444,7 @@ export default {
     const isLoading = ref(true);
     const activeTab = ref('overall');
     const contentMode = ref('analysis');
+    const openingMetrics = [{ kind: 'kill', label: '团战首杀率' }, { kind: 'death', label: '团战首死率' }];
     const overallModeTabs = [
       { value: 'analysis', label: '比赛分析' },
       { value: 'data', label: '选手总览' }
@@ -589,7 +606,7 @@ export default {
         ? String(route.query.tournament)
         : (match.tournamentName || queryParams.value.tournament || '');
       queryParams.value.matchDate = match.matchDate || queryParams.value.matchDate;
-      queryParams.value.boFormat = match.boFormat || queryParams.value.boFormat;
+      queryParams.value.boFormat = seriesFormat(match.boFormat || queryParams.value.boFormat);
       queryParams.value.team1Score = match.team1Score ?? queryParams.value.team1Score;
       queryParams.value.team2Score = match.team2Score ?? queryParams.value.team2Score;
       queryParams.value.winnerId = match.winnerId ? String(match.winnerId) : queryParams.value.winnerId;
@@ -599,6 +616,7 @@ export default {
       playerId: stat.playerId,
       teamId: stat.teamId,
       fletaIndex: stat.fletaIndex ?? null,
+      fightOpenings: stat.fightOpenings ?? null,
       name: stat.player?.name || stat.playerName || 'Unknown',
       role: stat.player?.role || stat.role || 'damage',
       kills: Number(stat.kills || 0),
@@ -607,6 +625,7 @@ export default {
       damage: Number(stat.damage || 0),
       healing: Number(stat.healing || 0),
       mitigation: Number(stat.mitigation || 0),
+      criticalDamagePercent: stat.criticalDamagePercent ?? null,
       heroStats: Array.isArray(stat.heroStats) ? stat.heroStats : []
     });
 
@@ -657,9 +676,14 @@ export default {
 
     const overallStats = computed(() => {
       const playerMap = new Map();
+      const appearances = new Map();
 
       matchDetails.value.playerStats.forEach(rawStat => {
         const stat = normalizePlayer(rawStat);
+        if (stat.fightOpenings) {
+          if (!appearances.has(stat.playerId)) appearances.set(stat.playerId, new Map());
+          appearances.get(stat.playerId).set(String(rawStat.mapGameId), stat.fightOpenings);
+        }
         if (!playerMap.has(stat.playerId)) {
           playerMap.set(stat.playerId, { ...stat });
           return;
@@ -679,6 +703,7 @@ export default {
         return {
           ...player,
           fletaIndex: matchFleta.value.get(String(player.playerId)) ?? null,
+          fightOpenings: sumFightOpenings(Array.from(appearances.get(player.playerId)?.values() || [])),
           kdValue,
           kd: kdValue.toFixed(2)
         };
@@ -862,6 +887,7 @@ export default {
         const fullMap = await apiService.getMapGameById(mapGame.id);
         const payload = fullMap?.timeline?.payload || null;
         if (!payload) throw new Error('该地图尚未生成有效回合时间线');
+        if (Number(fullMap.timeline.revision || 1) !== revision) throw new Error('时间线已更新，请刷新比赛详情。');
         mapTimelineCache.value = {
           ...mapTimelineCache.value,
           [key]: { payload, loading: false, error: '', revision }
@@ -901,6 +927,7 @@ export default {
         player.damage += stat.damage;
         player.healing += stat.healing;
         player.mitigation += stat.mitigation;
+        player.criticalDamagePercent = null;
         accumulateHeroStats(player.heroAgg, stat.heroStats);
       });
 
@@ -1680,6 +1707,7 @@ export default {
       activeMapRadarCard,
       currentMapGame,
       currentMapTimeline,
+      openingMetrics,
       hasCurrentMapTimeline,
       canExpandMapPlayer,
       isMapPlayerExpanded,
@@ -2521,6 +2549,26 @@ export default {
   margin-top: 6px;
 }
 
+.map-opening-compare {
+  width: min(100%, 430px);
+  margin: 8px auto 0;
+  padding-block: 3px;
+  border-block: 1px solid var(--vis-border, #e6e9f0);
+}
+.map-opening-compare__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 0;
+  font: 700 15px/1.1 var(--vis-font-numeric);
+}
+.map-opening-compare__row > :first-child { justify-self: end; flex-direction: row-reverse; }
+.map-opening-compare__row > :last-child { justify-self: start; }
+.map-opening-compare__row > :first-child :deep(strong) { color: var(--vis-team-left, #111); }
+.map-opening-compare__row > :last-child :deep(strong) { color: #ad4800; }
+.map-opening-compare__label { text-align: center; font: 600 11px/1.2 var(--vis-font-body); color: var(--vis-text-secondary); }
+
 /* 战队雷达：去卡壳，与前瞻页战队对比同款的扁平呈现 */
 .analysis-card.radar-analysis-card {
   padding: 0;
@@ -2683,8 +2731,22 @@ export default {
 }
 
 .stats-rows {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
+}
+.stat-player-row.has-openings {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.sp-openings { display: grid; grid-template-columns: repeat(2, 78px); align-items: center; gap: 8px; border-left: 1px solid var(--vis-border); padding-left: 10px; }
+.sp-openings > div { display: grid; gap: 3px; }
+.sp-openings > div > span:first-child { color: #687079; font: 500 10px/1.2 var(--vis-font-body); }
+.sp-openings .opening-value { font-size: 13px; }
+@container (max-width: 500px) {
+  .stat-player-row.has-openings { grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; }
+  .sp-openings { grid-column: 2; display: flex; padding: 0; border: 0; gap: 15px; }
+  .sp-openings > div { display: flex; align-items: baseline; gap: 4px; }
 }
 
 .stat-player-entry {

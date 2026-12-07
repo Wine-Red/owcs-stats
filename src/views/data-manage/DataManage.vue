@@ -256,13 +256,12 @@
             <span>比赛列表</span>
             <div class="header-actions">
               <el-button v-if="!exportMode" type="primary" plain @click="toggleExportMode">
-                <el-icon><Download /></el-icon> 选择比赛导出
+                <el-icon><Download /></el-icon> 范围导出
               </el-button>
               <div v-else class="export-mode-controls">
                 <span class="selected-count">已选 {{ selectedMatchIds.length }} 场</span>
-                <el-button type="primary" :disabled="selectedMatchIds.length === 0" @click="exportSelectedMatches" :loading="isExporting">
-                  确认导出
-                </el-button>
+                <el-button type="primary" :disabled="!selectedMatchIds.length" @click="openExport('已选比赛导出', {matchIds:[...selectedMatchIds]})">导出已选</el-button>
+                <el-button :disabled="loading || !total" @click="openExport('筛选结果导出', {filters:{...appliedFilters}})">导出全部筛选结果</el-button>
                 <el-button @click="toggleExportMode">取消</el-button>
               </div>
               <el-button type="primary" @click="syncExternalMatches" :loading="syncing">
@@ -273,13 +272,15 @@
           </div>
         </template>
         <el-table
+          ref="matchTable"
+          row-key="id"
           v-loading="loading"
           :data="matches"
           style="width: 100%"
           border
           @selection-change="handleSelectionChange"
         >
-          <el-table-column v-if="exportMode" type="selection" width="55" />
+          <el-table-column v-if="exportMode" type="selection" reserve-selection width="55" />
           <el-table-column label="比赛日期" width="120">
             <template #default="scope">
               {{ scope.row.matchDate }}
@@ -915,10 +916,10 @@
               </el-col>
               <el-col :span="8">
                 <el-form-item label="赛制">
-                  <el-select v-model="currentMatchForEdit.boFormat" filterable clearable placeholder="搜索赛制，如 BO5" style="width: 100%">
-                    <el-option label="BO3" value="BO3" />
-                    <el-option label="BO5" value="BO5" />
-                    <el-option label="BO7" value="BO7" />
+                  <el-select v-model="currentMatchForEdit.boFormat" filterable clearable placeholder="搜索赛制，如 FT3" style="width: 100%">
+                    <el-option label="FT2" value="FT2" />
+                    <el-option label="FT3" value="FT3" />
+                    <el-option label="FT4" value="FT4" />
                   </el-select>
                 </el-form-item>
               </el-col>
@@ -1182,7 +1183,9 @@
     <MatchDataDrawer
       v-model="matchDataVisible"
       :match="matchDataMatch"
+      @export-match="id => openExport('单场导出', {matchIds:[id]})"
     />
+    <MatchExportDialog :scope="exportScope" :title="exportTitle" @close="exportScope = null" />
   </div>
 </template>
 
@@ -1201,6 +1204,7 @@ import MediaUploadField from './components/MediaUploadField.vue';
 import EntityContextDrawer from './components/EntityContextDrawer.vue';
 import EntityMergeDialog from './components/EntityMergeDialog.vue';
 import MatchDataDrawer from './components/MatchDataDrawer.vue';
+import MatchExportDialog from './components/MatchExportDialog.vue';
 import LiquipediaRosterImport from './components/LiquipediaRosterImport.vue';
 import LiquipediaTeamImport from './components/LiquipediaTeamImport.vue';
 import UpcomingPolls from './components/UpcomingPolls.vue';
@@ -1227,6 +1231,7 @@ export default {
     EntityContextDrawer,
     EntityMergeDialog,
     MatchDataDrawer,
+    MatchExportDialog,
     LiquipediaRosterImport,
     LiquipediaTeamImport,
     UpcomingPolls
@@ -1358,11 +1363,19 @@ export default {
     // Export State
     const exportMode = ref(false);
     const selectedMatchIds = ref([]);
-    const isExporting = ref(false);
+    const matchTable = ref(null);
+    const appliedFilters = ref({});
+    const exportScope = ref(null);
+    const exportTitle = ref('');
+    const openExport = (title,scope) => {
+      exportTitle.value=title;
+      exportScope.value=scope;
+    };
 
     const toggleExportMode = () => {
       exportMode.value = !exportMode.value;
       if (!exportMode.value) {
+        matchTable.value?.clearSelection();
         selectedMatchIds.value = [];
       }
     };
@@ -1371,29 +1384,6 @@ export default {
       selectedMatchIds.value = selection.map(item => item.id);
     };
 
-    const exportSelectedMatches = async () => {
-      if (selectedMatchIds.value.length === 0) return;
-      isExporting.value = true;
-      try {
-        const response = await apiService.exportMatches(selectedMatchIds.value);
-        const blob = new Blob([response], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `matches_export_${new Date().getTime()}.xlsx`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-        ElMessage.success('导出成功');
-        toggleExportMode();
-      } catch (err) {
-        console.error('Failed to export matches:', err);
-        ElMessage.error('导出失败');
-      } finally {
-        isExporting.value = false;
-      }
-    };
     
     // 筛选表单
     const filterForm = ref({
@@ -2255,13 +2245,11 @@ export default {
         if (filterForm.value.dateRange && filterForm.value.dateRange[1]) {
           filters.endDate = filterForm.value.dateRange[1];
         }
-        filters.page = currentPage.value;
-        filters.pageSize = pageSize.value;
         
         console.log('发送筛选条件:', filters);
         
         // 调用API服务获取Match数据而不是MapGame数据
-        const result = await apiService.getMatches(filters);
+        const result = await apiService.getMatches({...filters,page:currentPage.value,pageSize:pageSize.value});
         
         // 处理返回的数据，支持多种可能的返回格式
         let matchData = [];
@@ -2280,6 +2268,7 @@ export default {
         );
 
         matches.value = matchData;
+        appliedFilters.value = filters;
         total.value = Number.isFinite(matchTotal) ? matchTotal : matchData.length;
         
         console.log('加载比赛数据成功，共', total.value, '条');
@@ -2656,6 +2645,7 @@ export default {
                 damage: ps.damage || 0,
                 healing: ps.healing || 0,
                 mitigation: ps.mitigation || 0,
+                criticalDamagePercent: ps.criticalDamagePercent ?? null,
                 ultsUsed: ps.ultsUsed || 0,
                 finalBlows: ps.finalBlows || 0,
                 heroStats: (Array.isArray(ps.heroStats) ? ps.heroStats : [])
@@ -3521,10 +3511,9 @@ export default {
       handleImportSuccess,
       exportMode,
       selectedMatchIds,
-      isExporting,
+      matchTable, appliedFilters, exportScope, exportTitle, openExport,
       toggleExportMode,
-      handleSelectionChange,
-      exportSelectedMatches
+      handleSelectionChange
     };
   }
 };
@@ -3993,18 +3982,19 @@ export default {
 
 .export-mode-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  background: #f0f9eb;
+  gap: 6px;
+  background: var(--el-fill-color-light);
   padding: 4px 12px;
   border-radius: 4px;
-  border: 1px solid #e1f3d8;
+  border: 1px solid var(--el-border-color-lighter);
   margin-right: 8px;
 }
 
 .selected-count {
   font-size: 13px;
-  color: #67c23a;
+  color: var(--el-text-color-regular);
   font-weight: bold;
 }
 

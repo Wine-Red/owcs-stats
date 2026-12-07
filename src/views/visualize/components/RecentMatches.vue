@@ -86,6 +86,7 @@
 </template>
 
 <script>
+import { seriesFormat } from '../../../../backend/shared/seriesFormat.mjs';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
@@ -148,7 +149,7 @@ export default {
             matches: []
           };
         }
-        groups[match.matchDate].matches.push(match);
+        groups[match.matchDate].matches.push({ ...match, boFormat: seriesFormat(match.boFormat) });
       });
 
       return Object.values(groups).sort((a, b) => new Date(b.date) - new Date(a.date));

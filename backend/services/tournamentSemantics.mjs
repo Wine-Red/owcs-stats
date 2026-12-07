@@ -1,3 +1,5 @@
+import { seriesFormat } from '../shared/seriesFormat.mjs';
+
 // Pure source semantics shared by the collector and the display (including old snapshots).
 export const clean = value => String(value || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 export const stageTitles = {
@@ -63,6 +65,14 @@ export function classifyTournamentBlocks(snapshot) {
 }
 
 export function scopeTournamentSnapshot(snapshot) {
-  return { ...snapshot, blocks: classifyTournamentBlocks(snapshot).map(({ block, stageId, groupKey, issue }) =>
-    ({ ...block, stageId, groupKey, ...(issue ? { stageIssue: issue } : {}) })) };
+  return {
+    ...snapshot,
+    ...(snapshot.rules && { rules: snapshot.rules.map(rule => ({
+      ...rule, text: rule.text?.replace(/\bBO\s*\d+\b/gi, token => seriesFormat(token))
+    })) }),
+    blocks: classifyTournamentBlocks(snapshot).map(({ block, stageId, groupKey, issue }) => ({
+      ...block, stageId, groupKey, ...(issue ? { stageIssue: issue } : {}),
+      ...(Array.isArray(block.matches) && { matches: block.matches.map(match => ({ ...match, bestOf: seriesFormat(match.bestOf) })) })
+    }))
+  };
 }

@@ -96,7 +96,7 @@ MapGame 通过比赛与外部 roundIndex 更新已有行，兼容旧记录的地
 | `Match.seasonId` | `competition` | 关联完整存在的赛事简要引用 |
 | 阶段范围计算 | `stage` | ID/name 或 null；不使用 Season.stage 总标签 |
 | `matchDate` | `date` | DATEONLY，不补造开赛时刻 |
-| `boFormat` | `format` | 正规化为 BO 正整数形式；未知/无效 null |
+| `boFormat` | `format` | 转换为 FT 先胜图数；未知/无效 null |
 | `team1Id/team2Id` | `team1.team/team2.team` | 明确队伍引用 |
 | `team1Score/team2Score` | `team1.score/team2.score` | 保留有效整数，不从地图数反推 |
 | `winnerId` | `winner_team_id` | 必须属于双方，与可判定比分一致；不能照搬导入端的兜底 winner |

@@ -14,6 +14,7 @@
           <h2>{{ title }}</h2>
           <p>{{ subtitle }}</p>
         </div>
+        <el-button v-if="matchData?.id" class="single-match-export" @click="$emit('export-match', matchData.id)">导出本场</el-button>
         <button type="button" class="match-data-close" aria-label="关闭比赛详情" @click="$emit('update:modelValue', false)">×</button>
       </header>
 
@@ -110,6 +111,9 @@
                 </el-table-column>
                 <el-table-column prop="finalBlows" label="最后一击" width="90" />
                 <el-table-column prop="damage" label="伤害" min-width="86" />
+                <el-table-column v-if="selectedMap.playerStats?.some(p => p.criticalDamagePercent != null)" label="暴击伤害占比" min-width="108">
+                  <template #default="{ row }">{{ row.criticalDamagePercent == null ? '—' : row.criticalDamagePercent + '%' }}</template>
+                </el-table-column>
                 <el-table-column prop="healing" label="治疗" min-width="86" />
                 <el-table-column prop="mitigation" label="承伤减免" min-width="96" />
                 <el-table-column prop="ultsUsed" label="大招" width="72" />
@@ -147,7 +151,7 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   match: { type: Object, default: null }
 });
-defineEmits(['update:modelValue']);
+defineEmits(['update:modelValue','export-match']);
 
 const loading = ref(false);
 const error = ref('');
@@ -261,7 +265,8 @@ const percent = value => `${Math.round((Number(value) || 0) * 100) / 100}%`;
 .match-data-kicker { color: #b14a07; font: 700 8px/1 'Orbitron',sans-serif; letter-spacing: .16em; }
 .match-data-heading h2 { margin: 3px 0 2px; color: #111418; font: 800 20px/1.1 'Oxanium',sans-serif; }
 .match-data-heading p { margin: 0; color: #7a818a; font-size: 11px; }
-.match-data-close { width: 34px; height: 34px; border: 1px solid var(--admin-border, #e4e7ed); border-radius: 10px; color: #59616a; background: #fff; cursor: pointer; font-size: 22px; transition: border-color .18s ease,color .18s ease,background .18s ease; }
+.single-match-export { margin-inline-start: auto; flex-shrink: 0; }
+.match-data-close { flex-shrink: 0; width: 34px; height: 34px; border: 1px solid var(--admin-border, #e4e7ed); border-radius: 10px; color: #59616a; background: #fff; cursor: pointer; font-size: 22px; transition: border-color .18s ease,color .18s ease,background .18s ease; }
 .match-data-close:hover { border-color: #ffb17d; color: #a74405; background: #fff7f2; }
 .match-scoreboard { position: relative; display: grid; flex: 0 0 auto; grid-template-columns: minmax(0,1fr) 130px minmax(0,1fr); align-items: center; margin: 9px 14px 7px; padding: 9px 14px; overflow: hidden; border: 1px solid var(--admin-border, #e4e7ed); border-radius: 12px; background-color: #fff; background-image: linear-gradient(90deg,rgba(255,106,0,.035),transparent 25%,transparent 75%,rgba(17,17,17,.025)); }
 .match-scoreboard::after { content: ''; position: absolute; right: 50%; bottom: 0; left: 50%; width: 66px; height: 3px; border-radius: 3px 3px 0 0; background: var(--admin-orange, #ff6a00); transform: translateX(-50%); }

@@ -1,3 +1,4 @@
+const { seriesFormat } = require('../shared/seriesFormat.mjs');
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
 const Season = require('./Season');
@@ -54,7 +55,9 @@ const Match = sequelize.define('Match', {
   boFormat: {
     type: DataTypes.STRING,
     allowNull: true,
-    comment: '比赛赛制，如 BO5'
+    get() { return seriesFormat(this.getDataValue('boFormat')); },
+    set(value) { this.setDataValue('boFormat', seriesFormat(value)); },
+    comment: '先胜地图数，如 FT3'
   },
   team1Score: {
     type: DataTypes.INTEGER,

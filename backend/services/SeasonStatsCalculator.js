@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
 const { calculateSeasonFleta, loadTimelines } = require('./FletaStatsService');
+const { calculateSeasonFightOpenings } = require('./FightOpeningService');
 const Match = require('../models/Match');
 const MapGame = require('../models/MapGame');
 const PlayerStat = require('../models/PlayerStat');
@@ -79,6 +80,7 @@ const calculateSeasonPlayerStats = async (seasonId, options = {}) => {
   const { playerStats, teamById, playerById, gameById, mapGames } = rawData;
   const timelines = await loadTimelines(mapGames.map(game => Number(game.id)), options.rawData);
   const fleta = calculateSeasonFleta({ mapGames, playerStats, playerById, timelines });
+  const openings = calculateSeasonFightOpenings({ mapGames, playerStats, playerById, timelines });
 
   const playerAggregateMap = new Map();
   for (const stat of playerStats) {
@@ -106,6 +108,7 @@ const calculateSeasonPlayerStats = async (seasonId, options = {}) => {
         hasTimeline: timelines.length > 0,
         fletaIndex: fleta.get(Number(player.id))?.fletaIndex ?? null,
         fletaMaps: fleta.get(Number(player.id))?.fletaMaps ?? 0,
+        fightOpenings: openings.get(Number(player.id)) ?? null,
         gameTime: 0,
         player,
         team

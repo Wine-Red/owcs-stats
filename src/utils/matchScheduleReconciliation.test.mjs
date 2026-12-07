@@ -116,6 +116,8 @@ test('keeps a recorded BO5 match ongoing until either team reaches three wins', 
 });
 
 test('derives the winning score from other best-of formats', () => {
+  assert.equal(getRecordedMatchState({ boFormat: 'FT4', team1Score: 3, team2Score: 2 }), 'ongoing');
+  assert.equal(getRecordedMatchState({ boFormat: 'FT4', team1Score: 3, team2Score: 4 }), 'completed');
   assert.equal(getRecordedMatchState({ boFormat: 'BO3', team1Score: 1, team2Score: 0 }), 'ongoing');
   assert.equal(getRecordedMatchState({ boFormat: 'BO3', team1Score: 2, team2Score: 0 }), 'completed');
   assert.equal(getRecordedMatchState({ boFormat: 'BO7', team1Score: 2, team2Score: 3 }), 'ongoing');

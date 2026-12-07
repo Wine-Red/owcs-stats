@@ -1655,7 +1655,7 @@ paths:
                     name: 2026 守望先锋世界杯 小组赛
                   stage: null
                   date: '2026-08-23'
-                  format: BO5
+                  format: FT3
                   team1:
                     team:
                       id: 53
@@ -2682,8 +2682,8 @@ components:
         format:
           anyOf:
           - type: string
-            description: BO 后接最多比赛局数，例如 BO5。未确认时 null。
-            pattern: ^BO[1-9][0-9]*$
+            description: FT 后接取胜所需的地图数，例如 FT3。未确认时 null。
+            pattern: ^FT[1-9][0-9]*$
           - type: 'null'
         team1:
           $ref: '#/components/schemas/TeamResult'

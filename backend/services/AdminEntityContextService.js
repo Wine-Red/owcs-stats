@@ -1,3 +1,4 @@
+const { seriesFormat } = require('../shared/seriesFormat.mjs');
 const { Op } = require('sequelize');
 const Team = require('../models/Team');
 const Player = require('../models/Player');
@@ -28,7 +29,7 @@ const groupSources = (rows, key) => {
 const serializeMatch = row => ({
   id: row.id,
   matchDate: row.matchDate,
-  boFormat: row.boFormat,
+  boFormat: seriesFormat(row.boFormat),
   team1Score: row.team1Score,
   team2Score: row.team2Score,
   winnerId: row.winnerId,
