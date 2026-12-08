@@ -4,7 +4,7 @@ const { parseTournamentHtml } = require('./LiquipediaTournamentParser');
 
 const SNAPSHOT_VERSION = 2;
 const validSnapshot = (snapshot, page) => snapshot?.version === SNAPSHOT_VERSION && snapshot.page === page
-  && Number.isFinite(snapshot.observedAt) && snapshot.blocks?.length > 0;
+  && Number.isFinite(snapshot.observedAt) && Array.isArray(snapshot.blocks) && (snapshot.blocks.length > 0 || snapshot.placements?.length > 0);
 
 async function loadTournamentSnapshot(source, {
   fetchPage = client.fetchParsedHtml, fetchCanonicalPages = client.fetchCanonicalPages, now = Date.now,
@@ -67,10 +67,11 @@ async function loadTournamentSnapshot(source, {
     discover(parsed, edge.depth, edge.stage);
     if (!parsed.blocks.length && queue.length === before) throw new Error(`赛程子页没有可解析内容：${edge.page}`);
   }
-  if (!pages.some(page => page.blocks.length)) throw new Error('未识别到可展示的积分表或对阵，保留上次同步结果');
+  if (!root.placements.length && !pages.some(page => page.blocks.length)) throw new Error('未识别到可展示的积分表或对阵，保留上次同步结果');
   const sourceTeams = pages.flatMap(p => p.blocks.flatMap(b => [...(b.matches || []).flatMap(m => m.opponents),
     ...(b.rows || []).flatMap(r => [r.team, ...(r.rounds || []).map(round => round.opponent)])]));
   const shortNames = new Map();
+  sourceTeams.push(...root.placements.map(row => row.team));
   for (const team of sourceTeams) if (team.shortName !== team.name) shortNames.set(team.url || team.name, team.shortName);
   for (const team of sourceTeams) if (shortNames.has(team.url || team.name)) team.shortName = shortNames.get(team.url || team.name);
   const redirects = await fetchCanonicalPages(sourceTeams.filter(t => t.url).map(t => parseTournamentUrl(t.url).page));
@@ -86,7 +87,7 @@ async function loadTournamentSnapshot(source, {
     fingerprints.add(fingerprint); return true;
   }).map(entry => entry.block);
   return { version: SNAPSHOT_VERSION, page: source.page, sourceUrl: source.url, observedAt: now(), rules: root.rules,
-    blocks, redirects, warnings: [...new Set(pages.flatMap(p => p.warnings))],
+    blocks, placements: root.placements, redirects, warnings: [...new Set(pages.flatMap(p => p.warnings))],
     discovery: { diagnostics, complete: !diagnostics.some(d => !['outside-requested-stages', 'outside-configured-stage', 'unclassified-navigation', 'duplicate-redirect'].includes(d.reason)) },
     sources: pages.map(p => ({ url: p.sourceUrl, revisionId: p.revisionId, discoveredFrom: p.discoveredFrom })) };
 }

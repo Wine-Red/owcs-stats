@@ -86,7 +86,7 @@ function parseTournamentHtml({ html, page, revisionId, allowEmpty = false }) {
   const pageUrl = parseTournamentUrl(`https://liquipedia.net/overwatch/${page.replace(/ /g, '_')}`).url;
   const headings = new Map();
   let sections = [];
-  $('h2,h3,h4,h5,h6,a[href],.brkts-bracket-wrapper,.group-table,.standings-group,.standings-swiss,.brkts-matchlist').each((_, el) => {
+  $('h2,h3,h4,h5,h6,a[href],.brkts-bracket-wrapper,.group-table,.standings-group,.standings-swiss,.brkts-matchlist,.prizepooltable-placement').each((_, el) => {
     if (/^h[2-6]$/.test(el.tagName)) {
       const level = Number(el.tagName.slice(1));
       sections = sections.filter(section => section.level < level);
@@ -99,6 +99,31 @@ function parseTournamentHtml({ html, page, revisionId, allowEmpty = false }) {
     const name = normalizeTeamName(node.attr('aria-label') || dynamic.attr('data-team-name') || link.attr('title') || node.find('.name,.team-template-text').first().text()) || '待定';
     return { name, shortName: normalizeTeamName(dynamic.attr('data-team-shortname') || node.find('.name.visible-xs').first().text()) || name, url: article(link.attr('href')) };
   };
+  // Only the event-wide placement table identifies the finishing order. Stage
+  // prizes and individual awards can appear alongside it on the same page.
+  const placementTables = $('table.prizepooltable-placement').filter((_, el) => {
+    const titles = headings.get(el) || [];
+    return /^(?:Prize Pool|Final Standings|Placements)$/i.test(titles.at(-1) || '')
+      && titles.slice(0, -1).every(title => /^(?:Information|Results)$/i.test(title));
+  });
+  const placements = [];
+  if (placementTables.length === 1) {
+    let range, remaining = 0;
+    placementTables.children('tbody').children('tr').each((_, tr) => {
+      const place = $(tr).children('.prizepooltable-place');
+      if (place.length) {
+        const rank = clean(place.text()).match(/^([1-9]\d*)(?:st|nd|rd|th)?(?:\s*[-–—]\s*([1-9]\d*)(?:st|nd|rd|th)?)?$/i);
+        range = rank && { first: Number(rank[1]), last: Number(rank[2] || rank[1]) };
+        remaining = Number(place.attr('rowspan') || 1);
+      }
+      if (!(remaining > 0)) return;
+      remaining--;
+      if (!range || range.last < range.first) return;
+      const cell = $(tr).children('.prizepooltable-col-team');
+      const entry = team(cell);
+      if (cell.length && !/^(?:TBD|待定)$/i.test(entry.name)) placements.push({ ...range, team: entry });
+    });
+  }
   const score = value => {
     const text = clean(value);
     return /^\d+$/.test(text) ? Number(text) : /^[WL]$/i.test(text) ? text.toUpperCase() : null;
@@ -251,7 +276,7 @@ function parseTournamentHtml({ html, page, revisionId, allowEmpty = false }) {
     links.push({ page: candidate, label, sourceHeadings, kind: navigation ? 'navigation' : detail ? 'detail' : 'reference' });
     if (candidate.startsWith(`${root}/`) && /\/(?:Regular Season|Group Stage|Playoffs|Swiss)(?:$|\/)/i.test(candidate)) children.add(candidate);
   });
-  if (!blocks.length && !allowEmpty) throw new Error('未识别到可展示的积分表或对阵，保留上次同步结果');
+  if (!blocks.length && !placements.length && !allowEmpty) throw new Error('未识别到可展示的积分表或对阵，保留上次同步结果');
   const shortNames = new Map();
   for (const block of blocks) for (const m of block.matches || []) for (const t of m.opponents) {
     if (t.url && t.shortName !== t.name) shortNames.set(t.url, t.shortName);
@@ -259,7 +284,7 @@ function parseTournamentHtml({ html, page, revisionId, allowEmpty = false }) {
   for (const block of blocks) for (const row of block.rows || []) {
     for (const t of [row.team, ...(row.rounds || []).map(r => r.opponent)]) if (shortNames.has(t.url)) t.shortName = shortNames.get(t.url);
   }
-  return { page, revisionId, sourceUrl: pageUrl, rules, blocks, children: [...children], links, warnings };
+  return { page, revisionId, sourceUrl: pageUrl, rules, blocks, placements, children: [...children], links, warnings };
 }
 
 module.exports = { parseTournamentHtml, translateLabel, translateRule, normalizeTeamName };

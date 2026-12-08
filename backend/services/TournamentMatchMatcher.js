@@ -84,6 +84,7 @@ function bindTournament(snapshot, { teams = [], allTeams = teams, aliases = [], 
     return source;
   };
   const events = new Map();
+  for (const row of result.placements || []) resolve(row.team);
   for (const block of result.blocks) {
     for (const row of block.rows || []) { resolve(row.team); for (const round of row.rounds || []) resolve(round.opponent); }
     for (const match of block.matches || []) {

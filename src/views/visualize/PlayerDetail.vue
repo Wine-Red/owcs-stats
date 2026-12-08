@@ -131,14 +131,14 @@
               <span class="section-kicker">SEASON TRACE</span>
               <h2 id="trajectory-title">赛季轨迹</h2>
             </div>
-            <span class="sample-note">最终名次</span>
+            <span class="sample-note">所属战队最终名次</span>
           </div>
 
           <div v-if="historyBars.length" class="history-chart">
             <div v-for="item in historyBars" :key="item.id" class="history-column" :class="{ active: String(item.id) === String(currentSeasonId) }">
               <span class="history-value">{{ item.value }}</span>
               <div class="history-bar-wrap">
-                <span class="history-bar" :style="{ height: `${item.height}%` }"></span>
+                <span v-if="item.rank" class="history-bar" :style="{ height: `${item.height}%` }"></span>
               </div>
               <span class="history-label" :title="item.name">{{ item.name }}</span>
             </div>
@@ -272,6 +272,7 @@ import { useAnalyticsContext } from '@/composables/useAnalytics';
 import { useAssistantContext } from '@/services/assistantContext';
 import { packageAssetUrl } from '@/utils/packageAssets';
 import { perTenMinutes, killDeathRatio, killAssistDeathRatio, profileTotalsStat } from '@/utils/statMetrics.mjs';
+import { teamTournamentPlacement } from '@/utils/tournamentPlacements.mjs';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
@@ -532,28 +533,23 @@ export default {
           isSelf: String(p.playerId) === playerId.value
         }));
     });
-    const seasonStandings = ref({});
+    const seasonTournaments = ref({});
+    const visibleHistory = computed(() => normalizedHistory.value.slice(-6));
 
-    // 赛季轨迹：所属队伍在该赛季积分榜的最终名次（排序规则与积分榜一致：大场胜场 → 小分净胜）
     const historyBars = computed(() => {
-      const items = normalizedHistory.value.slice(-6).map(item => {
-        const seasonName = item.season?.name || `赛季 ${item.seasonId}`;
-        const teamId = item.team?.id ?? item.teamId ?? null;
-        const standings = [...(seasonStandings.value[String(item.seasonId)] || [])]
-          .sort((a, b) => (number(b.matchWin) - number(a.matchWin)) || (number(b.mapDiff) - number(a.mapDiff)));
-        const index = standings.findIndex(row => String(row.teamId ?? row.team?.id) === String(teamId));
-        const rank = index >= 0 ? index + 1 : null;
+      const items = visibleHistory.value.map(item => {
+        const place = teamTournamentPlacement(seasonTournaments.value[item.seasonId], item.teamId ?? item.team?.id);
         return {
           id: item.seasonId,
-          name: seasonName,
-          rank,
-          total: standings.length,
-          value: rank ? `第 ${rank} 名` : '—'
+          name: item.season?.name || `赛季 ${item.seasonId}`,
+          rank: place?.first,
+          value: place ? `第 ${place.first === place.last ? place.first : `${place.first}–${place.last}`} 名` : '暂无名次'
         };
       });
+      const maxRank = Math.max(1, ...items.map(item => item.rank || 0));
       return items.map(item => ({
         ...item,
-        height: item.rank && item.total ? Math.max(12, ((item.total - item.rank + 1) / item.total) * 100) : 4
+        height: item.rank ? 100 * (maxRank - item.rank + 1) / maxRank : 0
       }));
     });
 
@@ -613,15 +609,10 @@ export default {
         activeTab.value = 'overview';
       }
 
-      const historySeasonIds = [...new Set(seasonHistory.value.map(item => item.seasonId).filter(Boolean))];
-      const standingsEntries = await Promise.all(historySeasonIds.map(async id => {
-        try {
-          return [String(id), toArray(await apiService.getSeasonTeamScoreStats(id))];
-        } catch {
-          return [String(id), []];
-        }
+      await Promise.all(visibleHistory.value.map(async ({ seasonId: id }) => {
+        try { seasonTournaments.value[id] = await apiService.getSeasonTournament(id); }
+        catch { delete seasonTournaments.value[id]; }
       }));
-      seasonStandings.value = Object.fromEntries(standingsEntries);
     };
 
     const loadData = async () => {

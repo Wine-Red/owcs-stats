@@ -367,21 +367,20 @@ const calculatePlayerSeasonHistory = async (playerId, { rawData } = {}) => {
   if (rawData) {
     player = rawData.playerById.get(Number(playerId));
     if (!player) return [];
-    playerStats = rawData.playerStats.filter(stat => Number(stat.playerId) === Number(playerId))
-      .sort((a, b) => Number(a.id) - Number(b.id));
+    playerStats = rawData.playerStats.filter(stat => Number(stat.playerId) === Number(playerId));
     ({ gameById, teamById, seasonById } = rawData);
   } else {
     player = await Player.findByPk(playerId, { raw: true });
     if (!player) return [];
     playerStats = await PlayerStat.findAll({
       where: { playerId },
-      order: [['id', 'ASC']],
       raw: true
     });
     if (!playerStats.length) return [];
     const mapGameIds = [...new Set(playerStats.map(stat => stat.mapGameId))];
     const [mapGames, teams, seasons] = await Promise.all([
-      MapGame.findAll({ where: { id: { [Op.in]: mapGameIds } }, raw: true }),
+      MapGame.findAll({ where: { id: { [Op.in]: mapGameIds } },
+        include: [{ model: Match, attributes: ['matchDate'] }], raw: true, nest: true }),
       Team.findAll({ raw: true }),
       Season.findAll({ raw: true })
     ]);
@@ -390,6 +389,14 @@ const calculatePlayerSeasonHistory = async (playerId, { rawData } = {}) => {
     seasonById = new Map(seasons.map(season => [Number(season.id), season]));
   }
 
+  // A historical scoreboard may have been imported after a player's transfer.
+  // Pick their last team by match chronology in both SQL and offline snapshots.
+  const gameFor = stat => stat.MapGame || gameById.get(Number(stat.mapGameId));
+  playerStats.sort((a, b) => {
+    const left = gameFor(a), right = gameFor(b);
+    return String(left?.Match?.matchDate || '').localeCompare(String(right?.Match?.matchDate || ''))
+      || integer(left?.matchId) - integer(right?.matchId) || integer(a.id) - integer(b.id);
+  });
   const bySeasonMap = new Map();
   for (const stat of playerStats) {
     const game = gameById.get(Number(stat.mapGameId));
