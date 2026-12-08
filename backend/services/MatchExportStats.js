@@ -71,13 +71,7 @@ function playerRates(row) {
   return values;
 }
 function writePlayers(book, scope, players, heroes) {
-  for (const p of players.values()) {
-    book.write('选手', {
-      ...scope, ...playerRates(p),
-      criticalDamageRate: scope.level === '逐图明细' && p.sourceRows === 1 && p.criticalDamagePercent != null
-        ? p.criticalDamagePercent / 100 : null
-    });
-  }
+  for (const p of players.values()) book.write('选手', { ...scope, ...playerRates(p) });
   const totals = new Map();
   for (const h of heroes.values()) totals.set(personKey(h), (totals.get(personKey(h)) || 0) + h.usage);
   for (const h of heroes.values()) {
@@ -185,7 +179,6 @@ function writeMatch(book, match, games, statsByGame, full, label) {
           ...who,
           mapCount: 1,
           sourceRows: 0,
-          criticalDamagePercent: stat.criticalDamagePercent,
           timedMaps: Number(game.duration > 0),
           minutes: game.duration > 0 ? game.duration : null,
           fbMaps: credit ? 1 : 0,

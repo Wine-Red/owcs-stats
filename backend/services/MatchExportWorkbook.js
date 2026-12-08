@@ -24,6 +24,14 @@ const basic = [
 const percent = (key, label) => [key, label, 15, '0.0%'];
 const decimal = (key, label) => [key, label, Math.max(14, label.length * 2 + 2), '0.00'];
 
+const levelColors = {
+  赛事汇总: 'FFBFD9EE',
+  赛事分地图: 'FFE2EFF9',
+  单场汇总: 'FFF5D6AE',
+  单场分地图: 'FFFAECD9',
+  逐图明细: 'FFFFFFFF'
+};
+
 const definitions = {
   比赛与地图: [
     ...context,
@@ -66,7 +74,6 @@ const definitions = {
     ['firstDeaths', '团战首死次数'],
     percent('firstDeathRate', '团战首死率'),
     ...basic,
-    percent('criticalDamageRate', '暴击伤害占比'),
     decimal('kd', 'K/D'),
     decimal('kad', 'KA/D'),
     ['fb', '最后一击'],
@@ -138,10 +145,10 @@ function createWorkbook(filename) {
         open(section);
       }
       const row = section.ws.addRow(values);
+      const fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: levelColors[values.level] } };
+      for (let column = 1; column <= section.cols.length; column++) row.getCell(column).fill = fill;
       if (values.level === '赛事汇总' || values.level === '单场汇总') {
-        const label = row.getCell(1);
-        label.font = { bold: true, color: { argb: 'FF253444' } };
-        label.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9EEF2' } };
+        row.getCell(1).font = { bold: true, color: { argb: 'FF253444' } };
       }
       row.commit();
       section.count++;

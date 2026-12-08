@@ -89,8 +89,8 @@ const ensureTimelineAggregationSchema = async () => {
   const { DataTypes } = require('sequelize');
   if (tables.includes('player_stats')) {
     const columns = await queryInterface.describeTable('player_stats');
-    if (!columns.criticalDamagePercent) {
-      await queryInterface.addColumn('player_stats', 'criticalDamagePercent', { type: DataTypes.FLOAT, allowNull: true });
+    if (columns.criticalDamagePercent) {
+      await queryInterface.removeColumn('player_stats', 'criticalDamagePercent');
     }
   }
   if (tables.includes('heroes')) {

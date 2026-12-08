@@ -348,7 +348,6 @@
                               </div>
                               <div class="sp-line2">
                                 <span class="sp-stat"><em>伤害</em>{{ formatNumber(player.damage) }}</span>
-                                <span v-if="player.criticalDamagePercent != null" class="sp-stat"><em>暴击伤害</em>{{ player.criticalDamagePercent }}%</span>
                                 <span class="sp-stat"><em>治疗</em>{{ formatNumber(player.healing) }}</span>
                                 <span class="sp-stat"><em>抵挡</em>{{ formatNumber(player.mitigation) }}</span>
                               </div>
@@ -625,7 +624,6 @@ export default {
       damage: Number(stat.damage || 0),
       healing: Number(stat.healing || 0),
       mitigation: Number(stat.mitigation || 0),
-      criticalDamagePercent: stat.criticalDamagePercent ?? null,
       heroStats: Array.isArray(stat.heroStats) ? stat.heroStats : []
     });
 
@@ -927,7 +925,6 @@ export default {
         player.damage += stat.damage;
         player.healing += stat.healing;
         player.mitigation += stat.mitigation;
-        player.criticalDamagePercent = null;
         accumulateHeroStats(player.heroAgg, stat.heroStats);
       });
 

@@ -239,7 +239,6 @@ const deleteMatchByExternalId = async (externalId, transaction) => {
 
 const replacePlayerStats = async ({
   mapGame,
-  sameMap,
   round,
   team1,
   team2,
@@ -249,12 +248,7 @@ const replacePlayerStats = async ({
   caches,
   transaction
 }) => {
-  const existing = await PlayerStat.findAll({
-    where: { mapGameId: mapGame.id }, attributes: ['id', 'teamId', 'playerId', 'criticalDamagePercent'], transaction
-  });
-  // Matchweb does not always supply this scoreboard field. Retain a manual value on the same appearance.
-  const criticalByPlayer = new Map(existing.filter(row => sameMap && row.criticalDamagePercent != null)
-    .map(row => [row.teamId + '|' + row.playerId, row.criticalDamagePercent]));
+  const existing = await PlayerStat.findAll({ where: { mapGameId: mapGame.id }, attributes: ['id'], transaction });
   const existingIds = existing.map(stat => stat.id);
   if (existingIds.length) await PlayerHeroStat.destroy({ where: { playerStatId: { [Op.in]: existingIds } }, transaction });
   await PlayerStat.destroy({ where: { mapGameId: mapGame.id }, transaction });
@@ -301,9 +295,6 @@ const replacePlayerStats = async ({
         assists,
         deaths,
         damage: integer(source.damage),
-        criticalDamagePercent: Object.hasOwn(source, 'criticalDamagePercent')
-          ? numberOrNull(source.criticalDamagePercent)
-          : criticalByPlayer.get(team.id + '|' + player.id) ?? null,
         healing: integer(source.healing),
         mitigation: integer(source.blocked),
         finalBlows: integer(finalBlows),
@@ -410,7 +401,6 @@ const upsertMatchDetail = async (source, caches, transaction) => {
       });
     }
     const mapGameCreated = !mapGame;
-    const sameMap = mapGame?.mapId === map.id;
     if (mapGame) {
       await mapGame.update(mapPayload, { transaction });
       updatedMapGamesCount++;
@@ -432,7 +422,6 @@ const upsertMatchDetail = async (source, caches, transaction) => {
       : clearTimelineDerivedPlayerData(round);
     const counts = await replacePlayerStats({
       mapGame,
-      sameMap,
       round: { ...round, ...aggregated },
       team1,
       team2,

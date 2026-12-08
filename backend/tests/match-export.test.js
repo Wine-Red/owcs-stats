@@ -176,25 +176,35 @@ test('saved full and summary workbooks use four sheets and human-facing columns 
   for (const full of [true,false]) {
     const filename = path.join(dir, String(full)+'.xlsx');
     const book=createWorkbook(filename);
-    writeMatch(book,{...match,boFormat:'BO7'},[game],new Map([[1,[{...player,criticalDamagePercent:31,heroStats:[{...hero,avgUltChargeSeconds:35}]}]]]),full);
+    const summary = writeMatch(book, {...match, boFormat:'BO7'}, [game],
+      new Map([[1, [{...player, heroStats:[{...hero, avgUltChargeSeconds:35}]}]]]), full);
+    writeSummary(book, { level: '赛事汇总' }, summary);
     await book.close();
     const saved=new ExcelJS.Workbook();
     await saved.xlsx.readFile(filename);
     assert.deepEqual(saved.worksheets.map(s=>s.name),['比赛与地图','战队','选手','英雄']);
+    const levelColors = new Map();
     for (const sheet of saved.worksheets) {
       const headers = sheet.getRow(1).values;
-      assert.doesNotMatch(headers.join(' '), /ID|充能|时间线|事件|修订|版本|回放代码/i);
+      assert.doesNotMatch(headers.join(' '), /ID|充能|暴击|时间线|事件|修订|版本|回放代码/i);
       assert.deepEqual(headers.filter(h => /团战|首杀|首死/.test(h)), sheet.name === '选手'
         ? ['团战首杀次数', '团战首杀率', '团战首死次数', '团战首死率'] : []);
+      for (let index = 2; index <= sheet.rowCount; index++) {
+        const row = sheet.getRow(index);
+        const level = row.getCell(1).value;
+        const color = row.getCell(1).fill.fgColor.argb;
+        if (levelColors.has(level)) assert.equal(color, levelColors.get(level));
+        levelColors.set(level, color);
+        for (let col = 1; col < headers.length; col++) assert.equal(row.getCell(col).fill.fgColor.argb, color);
+      }
     }
+    assert.equal(levelColors.size, full ? 5 : 4);
+    assert.equal(new Set(levelColors.values()).size, levelColors.size);
     const heroSheet=saved.getWorksheet('英雄');
     assert.ok(heroSheet.getRow(1).values.includes('被击杀'));
     const maps = saved.getWorksheet('比赛与地图');
     assert.equal(maps.getRow(2).getCell(maps.getRow(1).values.indexOf('赛制')).value, 'FT4');
-    const players = saved.getWorksheet('选手');
-    const crit = players.getRow(1).values.indexOf('暴击伤害占比');
-    assert.equal(players.getRow(2).getCell(crit).value, null);
-    if (full) assert.equal(players.getRow(3).getCell(crit).value, 0.31);
+    assert.equal(heroSheet.getRow(2).getCell(heroSheet.getRow(1).values.indexOf('使用占比')).numFmt, '0.0%');
     const levels=heroSheet.getColumn(1).values;
     assert.equal(levels.includes('逐图明细'),full);
     assert.ok(heroSheet.getRow(1).values.includes('普通大招释放'));

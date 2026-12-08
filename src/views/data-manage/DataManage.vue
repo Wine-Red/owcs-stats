@@ -2645,7 +2645,6 @@ export default {
                 damage: ps.damage || 0,
                 healing: ps.healing || 0,
                 mitigation: ps.mitigation || 0,
-                criticalDamagePercent: ps.criticalDamagePercent ?? null,
                 ultsUsed: ps.ultsUsed || 0,
                 finalBlows: ps.finalBlows || 0,
                 heroStats: (Array.isArray(ps.heroStats) ? ps.heroStats : [])

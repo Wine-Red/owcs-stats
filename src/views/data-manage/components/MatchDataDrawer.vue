@@ -111,9 +111,6 @@
                 </el-table-column>
                 <el-table-column prop="finalBlows" label="最后一击" width="90" />
                 <el-table-column prop="damage" label="伤害" min-width="86" />
-                <el-table-column v-if="selectedMap.playerStats?.some(p => p.criticalDamagePercent != null)" label="暴击伤害占比" min-width="108">
-                  <template #default="{ row }">{{ row.criticalDamagePercent == null ? '—' : row.criticalDamagePercent + '%' }}</template>
-                </el-table-column>
                 <el-table-column prop="healing" label="治疗" min-width="86" />
                 <el-table-column prop="mitigation" label="承伤减免" min-width="96" />
                 <el-table-column prop="ultsUsed" label="大招" width="72" />
